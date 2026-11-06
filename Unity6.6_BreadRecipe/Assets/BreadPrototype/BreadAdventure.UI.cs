@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace BreadPrototype
 {
@@ -8,7 +9,7 @@ namespace BreadPrototype
         private const float CanvasWidth = 1280, CanvasHeight = 720;
         private static readonly Color Paper = C("#FFF2DA"), Muted = C("#735C65"), Plum = C("#523C55");
         private static readonly Color Gold = C("#E7AF5E"), Mint = C("#BBD4AD"), Rose = C("#C96861");
-        private GUIStyle titleStyle, textStyle, smallStyle, buttonStyle, centeredStyle;
+        private GUIStyle titleStyle, textStyle, smallStyle, buttonStyle, centeredStyle, stampKeyStyle;
         private Vector2 pointer;
         private bool pointerDown, pointerUp, timingPressed;
         private Rect? pressedButton;
@@ -70,6 +71,9 @@ namespace BreadPrototype
                 case ScreenMode.Daily: DrawDaily(); break;
                 case ScreenMode.Bag: DrawBag(); break;
                 case ScreenMode.Storage: DrawStorage(); break;
+                case ScreenMode.Naming: DrawNaming(scale, padding); break;
+                case ScreenMode.PetNaming: DrawPetNaming(scale, padding); break;
+                case ScreenMode.Stamp: DrawStampGame(); break;
             }
             pointerDown = pointerUp = timingPressed = false;
         }
@@ -81,6 +85,142 @@ namespace BreadPrototype
             pointerUp = mouse?.leftButton.wasReleasedThisFrame == true;
             timingPressed = Keyboard.current?.spaceKey.wasPressedThisFrame == true;
             if (pointerDown) pressedButton = null;
+        }
+
+        // Text entry goes through the Input System so the Korean IME works; OnGUI only paints.
+        private readonly string[] nameInputs = { "", "" };
+        private int nameField, petCandidate = -1, backspaceHandledFrame = -1;
+        private string imeComposition = "";
+        private bool textInputActive, composedLastFrame, submitName;
+
+        private void BeginTextInput(params string[] initial)
+        {
+            for (int i = 0; i < nameInputs.Length; i++)
+                nameInputs[i] = i < initial.Length ? initial[i] ?? "" : "";
+            nameField = 0;
+            imeComposition = "";
+            submitName = false;
+            Keyboard keyboard = Keyboard.current;
+            if (textInputActive || keyboard == null) return;
+            keyboard.onTextInput += OnTextInput;
+            keyboard.onIMECompositionChange += OnIMEComposition;
+            keyboard.SetIMEEnabled(true);
+            textInputActive = true;
+        }
+
+        private void EndTextInput()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (!textInputActive || keyboard == null) { textInputActive = false; return; }
+            keyboard.onTextInput -= OnTextInput;
+            keyboard.onIMECompositionChange -= OnIMEComposition;
+            keyboard.SetIMEEnabled(false);
+            textInputActive = false;
+            imeComposition = "";
+        }
+
+        private void OnIMEComposition(IMECompositionString composition) => imeComposition = composition.ToString();
+
+        private void OnTextInput(char character)
+        {
+            if (mode is not (ScreenMode.Naming or ScreenMode.PetNaming)) return;
+            string text = nameInputs[nameField];
+            if (character == '\b')
+            {
+                backspaceHandledFrame = Time.frameCount;
+                if (text.Length > 0) nameInputs[nameField] = text[..^1];
+                return;
+            }
+            if (character is '\r' or '\n') { submitName = true; return; }
+            if (char.IsControl(character) || char.IsSurrogate(character) || text.Length >= NameLimit) return;
+            nameInputs[nameField] = text + character;
+        }
+
+        private void UpdateNameInput(Keyboard keys)
+        {
+            bool composing = imeComposition.Length > 0;
+            if (keys != null && !composing && !composedLastFrame)
+            {
+                // Some keyboards report backspace only as a key press, not as a text character.
+                if (keys.backspaceKey.wasPressedThisFrame && backspaceHandledFrame != Time.frameCount && nameInputs[nameField].Length > 0)
+                    nameInputs[nameField] = nameInputs[nameField][..^1];
+                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame) submitName = true;
+            }
+            composedLastFrame = composing;
+            if (!submitName) return;
+            submitName = false;
+            if (mode == ScreenMode.Naming) ConfirmNaming();
+            else ConfirmPetName();
+        }
+
+        private void ConfirmPetName()
+        {
+            string name = nameInputs[0].Trim();
+            if (name.Length == 0 || petCandidate < 0) return;
+            EndTextInput();
+            mode = ScreenMode.Explore;
+            AdoptPet(petCandidate, name);
+            petCandidate = -1;
+        }
+
+        private void NameField(Rect rect, int index, string caption, float scale, Vector2 padding)
+        {
+            bool focused = nameField == index;
+            if (pointerDown && rect.Contains(pointer)) nameField = index;
+            Label(rect.x, rect.y - 30, rect.width, 26, caption, smallStyle);
+            Fill(rect, focused ? Color.white : C("#F6E8D2"));
+            Fill(new Rect(rect.x, rect.yMax - 3, rect.width, 3), focused ? Gold : C("#DED3C3"));
+            string shown = nameInputs[index] + (focused ? imeComposition : "");
+            bool caret = focused && Mathf.Repeat(Now, 1) < .55f;
+            Label(rect.x + 16, rect.y, rect.width - 32, rect.height, shown + (caret ? "|" : ""), textStyle);
+            if (shown.Length == 0 && !focused)
+                Label(rect.x + 16, rect.y, rect.width - 32, rect.height, "최대 8글자", smallStyle);
+            if (focused)
+                Keyboard.current?.SetIMECursorPosition(padding + new Vector2(rect.x + 16, rect.yMax) * scale);
+        }
+
+        private void DrawNaming(float scale, Vector2 padding)
+        {
+            bool shopStep = nameField == 1;
+            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.2f, .14f, .18f, .55f));
+            Panel(new Rect(290, 170, 700, 380));
+            Label(330, 195, 620, 50, shopStep ? "와, " + nameInputs[0] + "! 좋은 이름이네요." : "반가워요! 이름이 뭐예요?", titleStyle);
+            Label(330, 250, 620, 50, shopStep ? "이제 오래 비어 있던 이 빵집의 이름을 지어 볼까요?"
+                : "오래 비어 있던 작은 빵집에 새 주인이 찾아왔어요.", smallStyle);
+            NameField(new Rect(330, 350, 620, 54), nameField, shopStep ? "가게 이름" : "내 이름", scale, padding);
+            Label(330, 422, 620, 30, "Enter  " + (shopStep ? "시작하기" : "다음"), smallStyle);
+            GUI.enabled = nameInputs[nameField].Trim().Length > 0;
+            if (Button(new Rect(770, 480, 180, 46), shopStep ? "시작하기" : "다음", Gold)) ConfirmNaming();
+            GUI.enabled = true;
+        }
+
+        private void DrawStampGame()
+        {
+            Panel(new Rect(340,200,600,320));
+            Label(372,220,540,50,"산책 도장 찍기",titleStyle);
+            Label(372,272,540,34,"화면에 나온 순서대로 방향키(WASD)를 눌러 도장을 찍어요.",smallStyle);
+            float width = 84, gap = 16, start = 640 - (stampSequence.Length*width + (stampSequence.Length-1)*gap)/2;
+            for (int i = 0; i < stampSequence.Length; i++)
+            {
+                Rect key = new(start + i*(width+gap),330,width,84);
+                Fill(key,i < stampProgress ? Mint : i == stampProgress ? Gold : C("#EADBC6"));
+                GUI.Label(key,StampKeys[stampSequence[i]],stampKeyStyle ??= Style(40,Ink,FontStyle.Bold,TextAnchor.MiddleCenter));
+            }
+            Label(372,430,540,34,feedback,smallStyle);
+            if (Button(new Rect(790,462,120,38),"그만두기",Mint)) CloseOverlay();
+        }
+
+        private void DrawPetNaming(float scale, Vector2 padding)
+        {
+            string kind = petCandidate >= 0 ? PetKinds[petCandidate] : "식물 친구";
+            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.2f, .14f, .18f, .4f));
+            Panel(new Rect(330, 190, 620, 340));
+            Label(366, 212, 550, 50, "새 친구가 생겼어요!", titleStyle);
+            Label(366, 264, 550, 52, $"빵 냄새를 따라온 {Josa(kind, "이", "가")} 곁에 머물고 싶어 해요. 이름을 지어 주세요.", smallStyle);
+            NameField(new Rect(366, 370, 548, 54), 0, kind + " 이름", scale, padding);
+            GUI.enabled = nameInputs[0].Trim().Length > 0;
+            if (Button(new Rect(734, 464, 180, 46), "이름 짓기", Gold)) ConfirmPetName();
+            GUI.enabled = true;
         }
 
         private static void Fill(Rect rect, Color color)
@@ -125,30 +265,26 @@ namespace BreadPrototype
 
         private string Objective()
         {
-            if (!progress.prologue) return "내 빵집 연습 작업대에 놓인 편지를 읽어요.";
+            if (!progress.prologue) return $"{HomeName} 연습 작업대에 놓인 편지를 읽어요.";
             if (Infiltration && progress.publicVisit) return "손님으로 입장했어요. 매장을 둘러볼 수 있어요.";
-            if (Finished) return "별꽃 빵집이 문을 열었어요. 마을을 자유롭게 둘러보세요.";
+            if (Finished) return Josa(HomeName, "이", "가") + " 문을 열었어요. 마을을 자유롭게 둘러보세요.";
             if (progress.quest == 7 && progress.pending == 7) return "작업대에서 별꽃빵을 진열해 가게 문을 열어요.";
             if (OnMission)
             {
-                if (progress.fieldBake) return "빵을 완성했어요. 들어온 곳으로 빠져나가요.";
-                if (!alarmSilenced) return "Shift로 살금살금 이동해 경보 종부터 잠가요.";
-                if (progress.sampleStolen) return "시식용 빵을 챙겼어요. 작업대에서 몰래 구워요.";
-                if (progress.evidenceDisposed) return "진열된 시식용 빵을 몰래 챙겨요.";
-                if (ClueCount() == RequiredClues) return "모은 증거를 휴지통에 버려요.";
-                return $"순찰을 피해 쪽지를 모아요.  {ClueCount()} / {RequiredClues}";
+                if (progress.fieldBake) return "빵을 완성했어요. 들키지 않게 빠져나가요.";
+                return $"들키지 않고 비법을 알아내요.  쪽지 {ClueCount()} / {RequiredClues}";
             }
             if (progress.pending >= 0 && progress.quest != 7)
                 return $"완성한 {Recipes[progress.pending].Name}을 의뢰인에게 전달해요.";
-            if (progress.accepted) return $"{ShopNames[(int)Current.Kitchen]}의 작업대에서 {Current.Name} 만들기";
-            return Targets[progress.quest];
+            if (progress.accepted) return $"{RoomName(Current.Kitchen)}의 작업대에서 {Current.Name} 만들기";
+            return string.Format(Targets[progress.quest], HomeName);
         }
 
         private void DrawExplore(float scale, Vector2 padding)
         {
             Panel(new Rect(22,22,515,120));
-            Label(42,33,470,28,ShopNames[(int)room] + "  /  " + (Finished ? "가게 오픈" : $"이야기 {progress.quest + 1:00} / 08"), smallStyle);
-            Label(42,60,470,34,Finished ? "별꽃 빵집" : progress.prologue ? Current.Name : "첫 편지", titleStyle);
+            Label(42,33,470,28,RoomName(room) + "  /  " + (Finished ? "가게 오픈" : $"이야기 {progress.quest + 1:00} / 08"), smallStyle);
+            Label(42,60,470,34,Finished ? HomeName : progress.prologue ? Current.Name : "첫 편지", titleStyle);
             Label(42,98,475,35,Objective(), smallStyle);
             if (Button(new Rect(1102,24,154,42),"도감   [Tab]",Paper) && mode == ScreenMode.Explore)
                 mode = ScreenMode.Book;
@@ -210,7 +346,7 @@ namespace BreadPrototype
         private void DrawDaily()
         {
             Panel(new Rect(230,163,820,399));
-            Label(263,183,755,54,"밤톨의 오늘 의뢰",titleStyle);
+            Label(263,183,755,54,"대굴의 오늘 의뢰",titleStyle);
             Label(263,248,755,49,DailyNames[progress.dailyKind],textStyle);
             Label(263,301,755,70,DailyHints[progress.dailyKind],smallStyle);
             string status = progress.dailyState == 2 ? "오늘 의뢰 완료. 다음 날 새 부탁이 열려요."
@@ -228,13 +364,13 @@ namespace BreadPrototype
         {
             Panel(new Rect(230,166,820,388));
             Label(263,183,720,54,"광장 게시판",titleStyle);
-            string task = progress.errand == 4 ? "마을 의뢰 3건 완료 · 보리와 함께 산책할 수 있어요."
+            string task = progress.errand == 4 ? "마을 의뢰 3건 완료 · 도와줘서 고마워요!"
                 : progress.errand == 0 ? "분실물 찾기 1 · 서쪽 골목에 떨어진 장바구니를 찾아 주세요."
                 : $"분실물 찾기 {progress.errand} · {Errands[progress.errand-1]}";
             Label(263,249,751,54,task,textStyle);
             Label(263,306,751,60,CanAdvanceErrand && progress.errand > 0
                 ? "물건을 돌려주고 6코인을 받아요." : "물건을 찾으면 이 게시판으로 돌아오세요.",smallStyle);
-            string hint = "마을 안내 · 잡화점은 중앙 가로수길을 따라 동쪽으로 가면 나와요.";
+            string hint = "마을 안내 · 덜컹상회는 중앙 가로수길을 따라 동쪽으로 가면 나와요.";
             Label(263,372,751,55,hint,smallStyle);
             GUI.enabled = CanAdvanceErrand;
             if (Button(new Rect(263,470,345,42),progress.errand == 0 ? "의뢰 받기" : "물건 돌려주기",Gold))
@@ -246,9 +382,9 @@ namespace BreadPrototype
         private void DrawVillageShop()
         {
             Panel(new Rect(230,137,820,449));
-            Label(263,156,573,57,"별가루 잡화점",titleStyle);
+            Label(263,156,573,57,"덜컹상회",titleStyle);
             Label(842,164,175,42,$"코인  {Coins}",textStyle);
-            string[] names = { "딸기색 스카프", "내 빵집 꽃화분", "보리 간식", "빵 미끼 접시  [B]" };
+            string[] names = { "딸기색 스카프", HomeName + " 꽃화분", "펫 간식", "빵 미끼 접시  [B]" };
             for (int i = 0; i < names.Length; i++)
             {
                 bool owned = i != 2 && (progress.purchases & (1 << i)) != 0;
@@ -256,35 +392,55 @@ namespace BreadPrototype
                 int y = 219 + i * 52;
                 Label(265,y,480,45,names[i],textStyle);
                 GUI.enabled = !owned && !locked && Coins >= ShopPrices[i];
-                if (Button(new Rect(758,y,255,44),owned ? "구매 완료" : locked ? "보리 동행 후 해금" : $"{ShopPrices[i]}코인에 구매",Gold))
+                if (Button(new Rect(758,y,255,44),owned ? "구매 완료" : locked ? "펫과 만난 뒤 해금" : $"{ShopPrices[i]}코인에 구매",Gold))
                     BuyVillageItem(i);
                 GUI.enabled = true;
             }
-            Label(265,438,460,58,$"간식 {progress.treats}개 · 보리에게 준 간식 {progress.treatsFed}개",smallStyle);
+            Label(265,438,460,58,$"간식 {progress.treats}개 · {PetName}에게 준 간식 {progress.treatsFed}개",smallStyle);
             GUI.enabled = companion != null && progress.treats > 0;
-            if (Button(new Rect(758,437,255,44),"보리에게 간식 주기",Mint)) FeedCompanion();
+            if (Button(new Rect(758,437,255,44),PetName + "에게 간식 주기",Mint)) FeedCompanion();
             GUI.enabled = true;
             if (Button(new Rect(873,519,140,40),"닫기",Mint)) CloseOverlay();
-            Label(263,516,575,48,"스카프는 가방에, 화분은 내 빵집 수납장에 들어가요.",smallStyle);
+            Label(263,516,575,48,$"스카프는 가방에, 화분은 {HomeName} 수납장에 들어가요.",smallStyle);
         }
 
         private void DrawBag()
         {
-            Panel(new Rect(22,161,410,409));
-            Label(46,177,355,50,"가방",titleStyle);
-            Label(46,242,355,38,OwnsScarf ? "딸기색 스카프" : "아직 구매한 옷이 없어요.",textStyle);
-            if (OwnsScarf && Button(new Rect(46,288,355,42),progress.scarfEquipped ? "기본 스카프로 돌아가기" : "입어 보기",Gold))
+            Panel(new Rect(22,60,410,620));
+            Label(46,76,355,50,"가방",titleStyle);
+            Label(46,136,355,38,OwnsScarf ? "딸기색 스카프" : "아직 구매한 옷이 없어요.",textStyle);
+            if (OwnsScarf && Button(new Rect(46,180,355,42),progress.scarfEquipped ? "기본 스카프로 돌아가기" : "입어 보기",Gold))
                 ToggleScarf();
-            Label(46,348,355,34,$"시식용 빵 {progress.samples}개 · 보리 간식 {progress.treats}개",smallStyle);
-            if (HasBaitDish) Label(46,383,355,33,"빵 미끼 접시 · 마을에서 B로 사용",smallStyle);
-            if (Button(new Rect(278,503,123,39),"닫기 [I]",Mint)) CloseOverlay();
+            Label(46,236,355,34,$"시식용 빵 {progress.samples}개 · 펫 간식 {progress.treats}개",smallStyle);
+            if (HasBaitDish) Label(46,266,355,33,"빵 미끼 접시 · 마을에서 B로 사용",smallStyle);
+            Label(46,306,355,34,"펫",textStyle);
+            int y = 344;
+            if (progress.pets == 0)
+                Label(46,y,355,60,"아직 함께하는 펫이 없어요. 마을의 식물 친구에게 빵을 나눠 줘 보세요.",smallStyle);
+            for (int i = 0; i < PetKinds.Length; i++)
+            {
+                if ((progress.pets & (1 << i)) == 0) continue;
+                float fullness = progress.petFullness[i];
+                Label(46,y,355,30,$"{progress.petNames[i]} · {PetKinds[i]}   배부름 {Mathf.CeilToInt(fullness)}%",smallStyle);
+                Fill(new Rect(46,y+31,355,8),C("#D9C5BA"));
+                Fill(new Rect(46,y+31,355*fullness/100,8),fullness < HungryLevel ? Rose : Mint);
+                GUI.enabled = progress.treats > 0 && fullness < 100;
+                if (Button(new Rect(46,y+48,112,36),"간식 주기",Gold)) FeedPet(i,true);
+                GUI.enabled = progress.samples > 0 && fullness < 100;
+                if (Button(new Rect(166,y+48,112,36),"빵 주기",Gold)) FeedPet(i,false);
+                GUI.enabled = progress.activePet != i;
+                if (Button(new Rect(286,y+48,115,36),progress.activePet == i ? "산책 중" : "함께 걷기",Mint)) SetActivePet(i);
+                GUI.enabled = true;
+                y += 100;
+            }
+            if (Button(new Rect(278,628,123,39),"닫기 [I]",Mint)) CloseOverlay();
         }
 
         private void DrawStorage()
         {
             Panel(new Rect(22,188,410,332));
             Label(46,208,355,50,"꾸미기 수납장",titleStyle);
-            Label(46,276,355,48,OwnsPlanter ? "내 빵집 꽃화분" : "잡화점에서 산 장식이 여기에 들어와요.",textStyle);
+            Label(46,276,355,48,OwnsPlanter ? HomeName + " 꽃화분" : "덜컹상회에서 산 장식이 여기에 들어와요.",textStyle);
             if (OwnsPlanter && Button(new Rect(46,336,355,42),progress.planterPlaced ? "수납장에 넣기" : "꺼내서 놓기",Gold))
                 ToggleHomeDecoration();
             if (Button(new Rect(278,447,123,39),"닫기",Mint)) CloseOverlay();
@@ -360,8 +516,8 @@ namespace BreadPrototype
         private void DrawPuzzle()
         {
             Panel(new Rect(245,193,790,337));
-            Label(276,208,728,51,"버터구름 카페 시식 행사",titleStyle);
-            Label(276,268,725,70,"벨라: 버터를 먼저 얹고, 반죽으로 덮은 다음 얇게 펴야 고운 결이 생겨. 순서대로 골라 볼래?",textStyle);
+            Label(276,208,728,51,"구름카페 시식 행사",titleStyle);
+            Label(276,268,725,70,"라떼: 버터를 먼저 얹고, 반죽으로 덮은 다음 얇게 펴야 고운 결이 생겨. 순서대로 골라 볼래?",textStyle);
             for (int i = 0; i < FoldOptions.Length; i++)
             {
                 int option = (i + 2) % FoldOptions.Length;
@@ -601,15 +757,103 @@ namespace BreadPrototype
 
         private void DrawTechniqueGame()
         {
-            bool folding = (pendingTechniqueGames & ButterFold) != 0;
-            string name = folding ? "버터 층 접기" : "달콤한 필링";
-            Label(45,190,447,54,name,titleStyle);
-            Label(45,248,447,55,folding ? "왼쪽 반죽을 잡고 버터 위 가운데까지 끌어 덮어요."
-                : "짤주머니를 누른 채 왼쪽에서 오른쪽으로 선을 따라 크림을 채워요.",smallStyle);
+            int game = System.Array.Find(TechniqueOrder, t => (pendingTechniqueGames & t) != 0);
+            string help = game switch
+            {
+                Fermentation => "반죽이 점선 구간까지 부풀었을 때 스페이스바로 덮개를 열어요.",
+                ButterFold => "왼쪽 반죽을 잡고 버터 위 가운데까지 끌어 덮어요.",
+                SweetFilling => "짤주머니를 누른 채 왼쪽에서 오른쪽으로 선을 따라 크림을 채워요.",
+                _ => "분무기를 누른 채 빵 위를 왼쪽에서 오른쪽으로 천천히 훑어요."
+            };
+            // Technique bits follow the order of the Techniques names.
+            Label(45,190,447,54,Techniques[game switch { Fermentation => 0, CrispBake => 1, ButterFold => 2, _ => 3 }],titleStyle);
+            Label(45,248,447,55,help,smallStyle);
             Fill(new Rect(45,319,447,219),C("#E1BD91"));
-            if (folding) DrawButterFold();
-            else DrawSweetFilling();
+            switch (game)
+            {
+                case Fermentation: DrawFermentation(); break;
+                case ButterFold: DrawButterFold(); break;
+                case SweetFilling: DrawSweetFilling(); break;
+                default: DrawCrispBake(); break;
+            }
             Label(45,557,447,45,feedback,smallStyle);
+        }
+
+        private void DrawFermentation()
+        {
+            const float bottom = 505, low = .68f, high = .84f;
+            float rise = (Now-stageTime) * (.2f + bakeRecipe*.01f);
+            Rect bowl = new(158,400,220,110);
+            Fill(new Rect(bowl.x-6,bottom-150,bowl.width+12,4),C("#B98D66"));
+            float zoneTop = bottom-150*high, zoneBottom = bottom-150*low;
+            Fill(new Rect(bowl.x-20,zoneTop,bowl.width+40,zoneBottom-zoneTop),new Color(.73f,.83f,.68f,.6f));
+            float height = 150*Mathf.Min(rise,1.05f);
+            float width = Mathf.Lerp(150,212,Mathf.Clamp01(rise));
+            Fill(new Rect(268-width/2,bottom-height,width,height),Cream);
+            Fill(new Rect(bowl.x,bottom-10,bowl.width,24),Wood);
+            Label(380,zoneTop-4,110,30,"알맞게 부풂",smallStyle);
+            if (rise > 1.05f)
+            {
+                feedback = "너무 부풀어서 꺼졌어요. 다시 발효해요.";
+                stageTime = Now;
+                return;
+            }
+            if (!TimingButton(new Rect(45,587,447,54),"덮개 열기   [Space]")) return;
+            if (rise >= low && rise <= high)
+            {
+                FinishTechnique(Fermentation);
+                return;
+            }
+            feedback = rise < low ? "아직 덜 부풀었어요. 다시 발효해요." : "너무 늦었어요. 다시 발효해요.";
+            stageTime = Now;
+        }
+
+        private void DrawCrispBake()
+        {
+            const float left = 110, right = 426, top = 392, height = 82;
+            const int segments = 10;
+            Fill(new Rect(74,372,390,122),Paper);
+            Fill(new Rect(left,top,right-left,height),C("#D9A25F"));
+            for (int i = 0; i < shapeCheckpoint; i++)
+                Fill(new Rect(left+i*(right-left)/segments,top,(right-left)/segments,height),new Color(.62f,.8f,.84f,.65f));
+            Rect sprayer = new(left-46,top+20,36,42);
+            if (pointerDown && sprayer.Contains(pointer))
+            {
+                shapeStart = pointer;
+                shapeCheckpoint = 0;
+                shapeOutsideSince = Now;
+                feedback = "";
+                pointerDown = false;
+            }
+            if (shapeStart.HasValue)
+            {
+                int reached = Mathf.FloorToInt(Mathf.InverseLerp(left,right-6,pointer.x)*segments);
+                bool overBread = pointer.y > top-10 && pointer.y < top+height+10;
+                // shapeOutsideSince holds the time the last segment was wetted, to catch rushed sprays.
+                if (!overBread) Fail("빵 위를 벗어났어요. 분무기를 다시 잡아요.");
+                else if (reached > shapeCheckpoint + 1 || (reached > shapeCheckpoint && Now - shapeOutsideSince < .09f))
+                    Fail("너무 빨라요. 천천히 고르게 뿌려요.");
+                else if (reached > shapeCheckpoint)
+                {
+                    shapeCheckpoint = reached;
+                    shapeOutsideSince = Now;
+                }
+            }
+            Vector2 nozzle = shapeStart.HasValue ? pointer : sprayer.center;
+            Fill(new Rect(nozzle.x-18,nozzle.y-21,36,42),shapeStart.HasValue ? Gold : Mint);
+            Label(nozzle.x-40,nozzle.y-56,80,30,"분무기",centeredStyle);
+            if (!pointerUp || !shapeStart.HasValue) return;
+            pointerUp = false;
+            shapeStart = null;
+            if (shapeCheckpoint >= segments) FinishTechnique(CrispBake);
+            else Fail("오른쪽 끝까지 뿌린 뒤 마우스를 놓아요.");
+
+            void Fail(string message)
+            {
+                shapeStart = null;
+                shapeCheckpoint = 0;
+                feedback = message;
+            }
         }
 
         private void DrawButterFold()
@@ -758,11 +1002,11 @@ namespace BreadPrototype
             Label(45,241,447,34,$"초록 구간에서 스페이스바를 눌러요.   {ovenHits} / {OvenChecks}   ·   기회 {2-stageMisses}",smallStyle);
             Vector2 center = new(267,402);
             float roundProgress = ovenHits / (OvenChecks - 1f);
-            float speed = (.39f + bakeRecipe*.018f + ovenHits*.088f) * Mathf.Lerp(1f,.78f,roundProgress);
+            float speed = (.39f + bakeRecipe*.018f + ovenHits*.072f) * Mathf.Lerp(1f,.65f,roundProgress);
             float rotation = (Now-stageTime) * speed;
             float phase = Mathf.Repeat(rotation,1);
             float target = .28f + (ovenHits * 3 + stageMisses + shapes) % 6 * .085f;
-            float tolerance = .083f - bakeRecipe * .0014f - ovenHits * .0055f;
+            float tolerance = .083f - bakeRecipe * .0014f - ovenHits * .004f;
             for (int i = 0; i < 72; i++)
             {
                 float p = i / 72f;
@@ -809,7 +1053,7 @@ namespace BreadPrototype
                     : "연습 결과가 목표 레시피와 달라요. 재료와 기술을 다시 확인해요."
                 : result < 0
                 ? "퐁! 엉뚱한 빵이 나왔어요. 실패작은 도감에 기록했어요. 의뢰 힌트와 재료를 다시 확인해요."
-                : OnMission ? "몰래 굽기에 성공했어요. 들어온 곳으로 빠져나가요."
+                : OnMission ? "몰래 굽기에 성공했어요. 들키지 않게 빠져나가요."
                 : bakeRecipe == 7 ? "바삭한 별을 꽃 반죽 위에 올렸어요. 작업대에서 별꽃빵을 진열해요."
                 : "갓 구운 빵을 의뢰인에게 전해요.";
             Label(45,516,447,84,description,textStyle);
@@ -824,10 +1068,10 @@ namespace BreadPrototype
         private void DrawEnding()
         {
             float elapsed = Now-endingTime;
-            string heading = elapsed < 6 ? "갓 구운 별꽃빵" : elapsed < 12 ? "첫 번째 빵을 진열했어요" : "빵도둑의 첫 번째 걸작!";
+            string heading = elapsed < 6 ? "갓 구운 별꽃빵" : elapsed < 12 ? "첫 번째 빵을 진열했어요" : PlayerName + "의 첫 번째 걸작!";
             Panel(new Rect(327,522,626,126));
             Label(348,533,584,53,heading,titleStyle);
-            Label(348,590,584,42,elapsed < 12 ? "폭신한 반죽 · 버터 결 · 딸기 필링 · 바삭한 별" : "별꽃 빵집  ·  오늘부터 영업합니다",smallStyle);
+            Label(348,590,584,42,elapsed < 12 ? "폭신한 반죽 · 버터 결 · 딸기 필링 · 바삭한 별" : HomeName + "  ·  오늘부터 영업합니다",smallStyle);
             if (Button(new Rect(1120,24,136,38),"건너뛰기",Paper)) EndCredits();
         }
     }

@@ -7,7 +7,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure : MonoBehaviour
     {
         private enum Room { Village, Home, Bread, Baguette, Cafe, Dessert }
-        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage }
+        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp }
         private enum Step { Ingredients, Knead, Shape, Technique, Oven, Result }
 
         private sealed class Recipe
@@ -34,10 +34,10 @@ namespace BreadPrototype
         // Techniques: fermentation, crisp baking, butter folds, filling.
         private static readonly Recipe[] Recipes =
         {
-            new("식빵", Room.Bread, 7, 0, "모아: 달거나 기름지지 않은 기본 빵이야. 반죽을 부풀려 폭신하게 만들어 봐.", "식빵 틀 잡기", 2, 3),
+            new("식빵", Room.Bread, 7, 0, "몽실: 달거나 기름지지 않은 기본 빵이야. 반죽을 부풀려 폭신하게 만들어 봐.", "식빵 틀 잡기", 2, 3),
             new("바게트", Room.Baguette, 39, 0, "쪽지: 달지 않고 살짝 짭짤하다. 길게 빚어서 겉을 바삭하게 굽는다.", "바게트 길게 밀기", 4, 5),
             new("깜빠뉴", Room.Home, 39, 3, "속은 폭신하고 겉은 깨물면 바삭한 빵을 만들어 줘. 담백하고 끝맛은 살짝 짭짤하게.", "깜빠뉴 반죽 말기", 3, 4),
-            new("크루아상", Room.Cafe, 15, 0, "벨라: 고소한 향과 겹겹이 갈라지는 얇은 결이 포인트야.", "크루아상 반죽 말기", 6, 7),
+            new("크루아상", Room.Cafe, 15, 0, "라떼: 고소한 향과 겹겹이 갈라지는 얇은 결이 포인트야.", "크루아상 반죽 말기", 6, 7),
             new("버터 결 식빵", Room.Home, 15, 5, "폭신한 식빵을 찢었을 때 고소한 향이 나는 얇은 결이 보이면 좋겠어.", "반죽에 겹 만들기", 5, 6),
             new("케이크", Room.Dessert, 25, 0, "쪽지: 발효하지 않은 고소한 시트에 달콤하고 상큼한 속을 채운다.", "케이크 크림 두르기", 8, 9),
             new("딸기 크림 크루아상", Room.Home, 31, 12, "겉은 고소하고 바삭하게, 속은 상큼한 과일 맛이 나게 해 줘.", "크림을 넣어 말기", 7, 8),
@@ -45,18 +45,22 @@ namespace BreadPrototype
         };
 
         private static readonly string[] ShopNames =
-            { "별가루 마을", "내 빵집", "햇살 빵집", "달그림자 빵집", "버터구름 카페", "비밀정원 디저트숍" };
+            { "별가루 마을", "내 빵집", "몽글공방", "그믐화덕", "구름카페", "비밀정원" };
+        // {0} is the player's shop name.
         private static readonly string[] Targets =
         {
-            "햇살 빵집의 모아를 도와 식빵을 굽자.",
-            "달그림자 빵집에 들키지 않고 들어갈 방법을 찾자.",
-            "햇살 빵집 근처의 다온에게 깜빠뉴 의뢰를 듣자.",
-            "버터구름 카페의 시식 행사에서 접기 기술을 배우자.",
-            "버터구름 카페 근처의 여울에게 버터 결 식빵 의뢰를 듣자.",
-            "비밀정원 디저트숍에 들키지 않고 들어갈 방법을 찾자.",
-            "비밀정원 디저트숍 근처의 마루에게 의뢰를 듣자.",
-            "내 빵집에서 별꽃빵을 완성해 진열하자."
+            "몽글공방의 몽실을 도와 식빵을 굽자.",
+            "그믐화덕에 들키지 않고 들어갈 방법을 찾자.",
+            "몽글공방 근처의 두두에게 깜빠뉴 의뢰를 듣자.",
+            "구름카페의 시식 행사에서 접기 기술을 배우자.",
+            "구름카페 근처의 와앙에게 버터 결 식빵 의뢰를 듣자.",
+            "비밀정원에 들키지 않고 들어갈 방법을 찾자.",
+            "비밀정원 근처의 밤톨에게 의뢰를 듣자.",
+            "{0}에서 별꽃빵을 완성해 진열하자."
         };
+        private static readonly string[] PetKinds = { "새싹", "꽃새싹" };
+        private const int NameLimit = 8, BaitsToBefriend = 3;
+        private const float HungryLevel = 25, FullnessLossPerSecond = 100f / 600;
         private static readonly string[] Ingredients = { "밀가루", "물", "이스트", "버터", "딸기 크림", "소금", "설탕", "기름" };
         private static readonly string[] Techniques = { "부드러운 발효", "바삭한 굽기", "버터 층 접기", "달콤한 필링" };
         private static readonly string[] Roles = { "폭신한 반죽", "바삭한 별 장식", "버터 결", "딸기 필링" };
@@ -74,6 +78,13 @@ namespace BreadPrototype
             public int samples, goodwill, dailyDate, dailyKind, dailyState, dailyScore, dailyCoins, promotedToday, befriendedToday;
             public int[] practiceSuccesses = new int[8];
             public Vector3 position;
+            public string playerName = "", shopName = "";
+            // Bit per PetKinds entry; activePet is the one following the player.
+            public int pets, activePet = -1;
+            public string[] petNames = new string[2];
+            // Breads eaten before a wild friend agrees to come home, and each pet's fullness (0-100).
+            public int[] petAffinity = new int[2];
+            public float[] petFullness = { 100, 100 };
         }
 
         private Progress progress = new();
@@ -89,7 +100,7 @@ namespace BreadPrototype
         private Vector3 cameraFocus, cameraOffset;
         private float cameraYaw, cameraPitch = 42;
         private bool cameraReleased, cameraCursorLocked;
-        private bool alarmSilenced;
+        private bool scolding;
         private Vector3[] patrol;
         private int hiding, puzzleIndex;
         private float caughtUntil, noticeUntil;
@@ -101,13 +112,17 @@ namespace BreadPrototype
         private int dragIngredient = -1;
         private Vector2? shapeStart;
         private float shapeOutsideSince;
-        private const int ButterFold = 1 << 2, SweetFilling = 1 << 3;
+        private const int Fermentation = 1 << 0, CrispBake = 1 << 1, ButterFold = 1 << 2, SweetFilling = 1 << 3;
+        // Technique mini-games run in this order after shaping.
+        private static readonly int[] TechniqueOrder = { Fermentation, ButterFold, SweetFilling, CrispBake };
         private int pendingTechniqueGames;
         private int SelectedTechniqueGames => bakeRecipe switch
         {
+            0 => Fermentation,
+            1 => CrispBake,
             3 => ButterFold,
             5 => SweetFilling,
-            _ => techniqueMask & (ButterFold | SweetFilling)
+            _ => techniqueMask
         };
         private Font koreanFont;
 
@@ -121,19 +136,61 @@ namespace BreadPrototype
         private int RequiredClues => room == Room.Baguette ? 2 : 3;
         private Vector3 Entrance => OnMission ? area.TransformPoint(new Vector3(room == Room.Baguette ? 5.9f : -5.9f,0,-2.2f)) : Arrival(room);
         private static float Now => Time.unscaledTime;
+        private string HomeName => string.IsNullOrEmpty(progress.shopName) ? ShopNames[(int)Room.Home] : progress.shopName;
+        private string PlayerName => string.IsNullOrEmpty(progress.playerName) ? "빵도둑" : progress.playerName;
+        private string PetName => progress.activePet >= 0 ? progress.petNames[progress.activePet] : "펫";
+        private string RoomName(Room target) => target == Room.Home ? HomeName : ShopNames[(int)target];
+
+        // Appends the particle that matches the last syllable, e.g. Josa(name, "이", "가").
+        private static string Josa(string word, string afterConsonant, string afterVowel)
+        {
+            char last = string.IsNullOrEmpty(word) ? ' ' : word[^1];
+            bool consonant = last >= '가' && last <= '힣' && (last - '가') % 28 != 0;
+            return word + (consonant ? afterConsonant : afterVowel);
+        }
 
         private void Start()
         {
             Application.targetFrameRate = 60;
             Load();
             CreateWorld();
+            AddCreatureBody(hero);
             Room initialRoom = (Room)progress.room;
             Enter(initialRoom, PlayerPrefs.HasKey(SaveKey) ? progress.position : Arrival(initialRoom));
-            if (!progress.prologue) ShowIntro();
+            if (string.IsNullOrEmpty(progress.shopName)) BeginNaming("", "");
+            else if (!progress.prologue) ShowIntro();
         }
 
         private void ShowIntro()
-            => Show("오래 비어 있던 작은 빵집. 연습 작업대에 햇살 빵집의 편지가 놓여 있다.\n\n가까이 가서 E 키로 편지를 읽어 보자.");
+            => Show($"오래 비어 있던 작은 빵집, {HomeName}. 연습 작업대에 몽글공방의 편지가 놓여 있다.\n\n가까이 가서 E 키로 편지를 읽어 보자.");
+
+        private void BeginNaming(string player, string shop)
+        {
+            BeginTextInput(player, shop);
+            mode = ScreenMode.Naming;
+        }
+
+        // Naming happens in two steps: the player's name first, then the shop's.
+        private void ConfirmNaming()
+        {
+            string player = nameInputs[0].Trim(), shop = nameInputs[1].Trim();
+            if (nameField == 0)
+            {
+                if (player.Length == 0) return;
+                nameInputs[0] = player;
+                nameField = 1;
+                imeComposition = "";
+                return;
+            }
+            if (player.Length == 0 || shop.Length == 0) return;
+            progress.playerName = player;
+            progress.shopName = shop;
+            EndTextInput();
+            mode = ScreenMode.Explore;
+            if (room == Room.Village) Enter(room, hero.position);
+            Save();
+            if (!progress.prologue) ShowIntro();
+        }
 
         private void Load()
         {
@@ -153,6 +210,16 @@ namespace BreadPrototype
             progress.errand = Mathf.Clamp(progress.errand, 0, 4);
             if (progress.practiceSuccesses == null || progress.practiceSuccesses.Length != Recipes.Length)
                 Array.Resize(ref progress.practiceSuccesses, Recipes.Length);
+            progress.playerName ??= "";
+            progress.shopName ??= "";
+            if (progress.petNames == null || progress.petNames.Length != PetKinds.Length)
+                Array.Resize(ref progress.petNames, PetKinds.Length);
+            if (progress.petAffinity == null || progress.petAffinity.Length != PetKinds.Length)
+                Array.Resize(ref progress.petAffinity, PetKinds.Length);
+            if (progress.petFullness == null || progress.petFullness.Length != PetKinds.Length)
+                progress.petFullness = new float[] { 100, 100 };
+            if (progress.activePet >= PetKinds.Length || (progress.activePet >= 0 && (progress.pets & (1 << progress.activePet)) == 0))
+                progress.activePet = -1;
         }
 
         private void Save()
@@ -172,6 +239,11 @@ namespace BreadPrototype
             if (hero == null) return;
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
+            if (mode is ScreenMode.Naming or ScreenMode.PetNaming)
+            {
+                UpdateNameInput(keys);
+                return;
+            }
             bool escape = keys?.escapeKey.wasPressedThisFrame == true;
             if (mode == ScreenMode.Ending)
             {
@@ -189,6 +261,11 @@ namespace BreadPrototype
                 mode = mode == ScreenMode.Explore ? ScreenMode.Book : ScreenMode.Explore;
             if (keys?.iKey.wasPressedThisFrame == true && mode is ScreenMode.Explore or ScreenMode.Bag)
                 mode = mode == ScreenMode.Explore ? ScreenMode.Bag : ScreenMode.Explore;
+            if (mode == ScreenMode.Stamp)
+            {
+                UpdateStampGame(keys);
+                return;
+            }
             if (mode == ScreenMode.Dialogue && keys?.eKey.wasPressedThisFrame == true)
                 mode = ScreenMode.Explore;
             else if (mode == ScreenMode.Explore && Now >= caughtUntil)
@@ -205,7 +282,7 @@ namespace BreadPrototype
                     {
                         hero.rotation = Quaternion.LookRotation(movement);
                         float speed = Sneaking ? 1.95f : 4.6f;
-                        hero.position = Move(hero.position, movement * (speed * Time.deltaTime), .27f);
+                        MoveHero(movement * (speed * Time.deltaTime));
                     }
                 }
                 if (keys?.eKey.wasPressedThisFrame == true) Interact();
@@ -255,7 +332,11 @@ namespace BreadPrototype
             Cursor.visible = !locked;
         }
 
-        private void OnDisable() => SetCameraCursor(false);
+        private void OnDisable()
+        {
+            SetCameraCursor(false);
+            EndTextInput();
+        }
 
         private void OnApplicationFocus(bool focused)
         {
@@ -326,13 +407,14 @@ namespace BreadPrototype
 
         private void RestartStory()
         {
+            string player = progress.playerName, shop = progress.shopName;
             progress = new Progress();
             practicing = false;
             Array.Clear(shopVisits,0,shopVisits.Length);
             cameraYaw = 0;
             cameraPitch = 42;
             Enter(Room.Home,Arrival(Room.Home));
-            ShowIntro();
+            BeginNaming(player, shop);
         }
 
         private void Show(string text)
@@ -498,7 +580,7 @@ namespace BreadPrototype
         {
             if (!leavingEnding) Enter(Room.Village, FrontDoor(0) + FrontDoorOutward(0));
             mode = ScreenMode.Explore;
-            Notify("별꽃 빵집이 문을 열었어요!");
+            Notify(Josa(HomeName, "이", "가") + " 문을 열었어요!");
             Save();
         }
     }

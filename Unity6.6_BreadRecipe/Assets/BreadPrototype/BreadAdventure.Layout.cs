@@ -84,10 +84,9 @@ namespace BreadPrototype
                 }
                 if (anchor.point == null || !anchor.point.gameObject.activeInHierarchy) continue;
                 if (anchor.interaction == Interaction.Hide && !OnMission) continue;
-                if (anchor.interaction == Interaction.Exit && OnMission) continue;
                 if (anchor.interaction == Interaction.BackDoor) continue;
-                string label = Finished && anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
-                    ? "별꽃 빵집 · OPEN" : anchor.label;
+                string label = anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
+                    ? (Finished ? HomeName + " · OPEN" : HomeName) : anchor.label;
                 if (anchor.interaction == Interaction.Book) label = "연습 작업대";
                 Vector3 position = anchor.interaction == Interaction.Baker
                     ? VaryBakerPosition(anchor.point.parent) : anchor.point.position;
@@ -111,7 +110,7 @@ namespace BreadPrototype
                 case Interaction.FrontDoor: Visit(anchor.argument, false); break;
                 case Interaction.BackDoor: Visit(anchor.argument, true); break;
                 case Interaction.Resident: TalkResident(); break;
-                case Interaction.Exit: Exit(); break;
+                case Interaction.Exit: Exit(false); break;
                 case Interaction.Workbench: if (bench != null) UseBench(); break;
                 case Interaction.Book: UsePracticeBench(); break;
                 case Interaction.Baker: TalkBaker(); break;

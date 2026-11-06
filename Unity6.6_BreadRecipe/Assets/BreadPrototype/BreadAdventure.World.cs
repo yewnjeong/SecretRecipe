@@ -26,6 +26,8 @@ namespace BreadPrototype
         private readonly Dictionary<Color, Material> materials = new();
         private Shader worldShader;
         private Transform companion;
+        private CapsuleCollider[] bodies = Array.Empty<CapsuleCollider>();
+        private const float HeroRadius = .27f;
         private float guestWarningUntil;
         private Transform roomProps;
         private Transform homePlanter;
@@ -45,14 +47,16 @@ namespace BreadPrototype
         private readonly List<VillageWalker> walkers = new();
         private VillageWalker baitTarget;
         private GameObject baitDish;
+        private readonly int[] stampSequence = new int[5];
+        private int stampIndex, stampProgress;
         private static readonly int[] StoryRequestChapters = { 2, 4, 6 };
-        private static readonly string[] StoryResidents = { "다온", "여울", "마루" };
-        private static readonly string[] DailyNames = { "마을 산책 도장", "갓 구운 빵 홍보", "작은 동물 친구 만들기" };
+        private static readonly string[] StoryResidents = { "두두", "와앙", "밤톨" };
+        private static readonly string[] DailyNames = { "마을 산책 도장", "갓 구운 빵 홍보", "식물 친구 만나기" };
         private static readonly string[] DailyHints =
         {
-            "서쪽 골목, 북쪽 과수원 길, 동쪽 잡화점 뒤뜰에서 산책 도장을 찍어요.",
+            "서쪽 골목, 북쪽 과수원 길, 동쪽 덜컹상회 뒤뜰에서 산책 도장을 찍어요.",
             "마을을 걷는 주민 두 명에게 직접 구운 빵을 한 조각씩 건네요.",
-            "작은 동물 근처에서 B를 눌러 빵 미끼를 놓고, 다가올 때까지 기다려요."
+            "식물 친구 근처에서 B를 눌러 빵 미끼를 놓고, 다가올 때까지 기다려요."
         };
         private static readonly int[] DailyGoals = { 3, 2, 1 };
 
@@ -70,8 +74,9 @@ namespace BreadPrototype
             public Transform Body;
             public Vector3[] Route;
             public Vector3 LastSeen;
+            public Vector3? Investigate;
             public int Next;
-            public float Suspicion, Lost;
+            public float Suspicion, Lost, InvestigateUntil;
             public bool Chasing;
         }
         private static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out Color color); return color; }
@@ -170,7 +175,7 @@ namespace BreadPrototype
             guard = bench = resultModel = null;
             practiceBench = null;
             caughtUntil = 0;
-            alarmSilenced = false;
+            scolding = false;
             companion = null;
             guestWarningUntil = 0;
             walkers.Clear();
@@ -189,7 +194,7 @@ namespace BreadPrototype
                 }
                 SpawnErrandFind();
                 SpawnHiddenEntrance();
-                if (progress.errand == 4) SpawnCompanion();
+                SpawnCompanion();
                 PopulateVillage();
             }
             else if (OnMission) SetupInfiltration();
@@ -235,6 +240,7 @@ namespace BreadPrototype
                     }
                 }
             }
+            CollectBodies();
             if (save) Save();
         }
 
@@ -316,6 +322,86 @@ namespace BreadPrototype
                 Primitive(PrimitiveType.Sphere, "발", new(side*.17f,.12f,.12f), new(.24f,.21f,.33f), Cream, root);
             }
             Primitive(PrimitiveType.Sphere, "꼬리", new(0,.42f,-.32f), new(.34f,.35f,.4f), Cream, root);
+            AddCreatureBody(root);
+            return root;
+        }
+
+        private static void AddCreatureBody(Transform creature) => AddBody(creature, new(0,.65f,0), 1.35f, .34f);
+
+        private static void AddBody(Transform body, Vector3 center, float height, float radius)
+        {
+            if (!body.TryGetComponent(out CapsuleCollider capsule)) capsule = body.gameObject.AddComponent<CapsuleCollider>();
+            capsule.center = center;
+            capsule.height = height;
+            capsule.radius = radius;
+        }
+
+        // Every character root carries a capsule, and the player may not walk through any of them, pets included.
+        private void CollectBodies()
+        {
+            foreach (Transform part in area.GetComponentsInChildren<Transform>(true))
+                if (part.Find("몸") != null && part.Find("머리") != null) AddCreatureBody(part);
+            bodies = area.GetComponentsInChildren<CapsuleCollider>(true);
+        }
+
+        private bool BodyBlocks(Vector3 from, Vector3 to)
+        {
+            foreach (CapsuleCollider body in bodies)
+            {
+                if (body == null || !body.enabled || !body.gameObject.activeInHierarchy) continue;
+                Transform owner = body.transform;
+                if (owner == hero) continue;
+                Vector3 scale = owner.lossyScale;
+                float reach = body.radius * Mathf.Max(scale.x, scale.z) + HeroRadius;
+                Vector3 center = owner.TransformPoint(body.center);
+                float before = Flat(center - from).sqrMagnitude, after = Flat(center - to).sqrMagnitude;
+                // Moving away is always allowed so the player never gets stuck inside a character.
+                if (after < reach * reach && after < before) return true;
+            }
+            return false;
+        }
+
+        private static Vector3 Flat(Vector3 v) => new(v.x, 0, v.z);
+
+        private void MoveHero(Vector3 velocity)
+        {
+            Vector3 start = hero.position;
+            foreach (Vector3 attempt in new[] { velocity, new Vector3(velocity.x,0,0), new Vector3(0,0,velocity.z) })
+            {
+                Vector3 next = Move(start, attempt, HeroRadius);
+                if (BodyBlocks(start, next)) continue;
+                hero.position = next;
+                return;
+            }
+        }
+
+        // Plant friends: kind 0 is a leaf sprout, kind 1 wears a flower on its head.
+        private Transform PlantFriend(string label, int kind, Transform parent)
+        {
+            var root = new GameObject(label).transform;
+            root.SetParent(parent, false);
+            Color body = kind == 0 ? C("#C7DE9A") : C("#F3E3C4"), leaf = C("#7FAE5E");
+            Primitive(PrimitiveType.Sphere, "몸", new(0,.62f,0), new(1.05f,1.1f,1), body, root);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Primitive(PrimitiveType.Sphere, "눈", new(side*.2f,.72f,.46f), new(.11f,.15f,.07f), Ink, root);
+                Primitive(PrimitiveType.Sphere, "발", new(side*.24f,.1f,.08f), new(.32f,.2f,.4f), leaf, root);
+                if (kind == 0)
+                    Primitive(PrimitiveType.Sphere, "잎", new(side*.22f,1.32f,0), new(.42f,.12f,.24f), leaf, root)
+                        .transform.localRotation = Quaternion.Euler(0, 0, side * 28);
+            }
+            Primitive(PrimitiveType.Cylinder, "줄기", new(0,1.2f,0), new(.08f,.1f,.08f), leaf, root);
+            if (kind == 1)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    float angle = i * Mathf.PI * 2 / 5;
+                    Primitive(PrimitiveType.Sphere, "꽃잎", new(Mathf.Cos(angle)*.24f,1.36f,Mathf.Sin(angle)*.24f),
+                        new(.26f,.09f,.26f), C("#F2A7B8"), root);
+                }
+                Primitive(PrimitiveType.Sphere, "꽃술", new(0,1.39f,0), new(.18f,.1f,.18f), C("#FFDC72"), root);
+            }
+            AddBody(root, new(0,.68f,0), 1.4f, .55f);
             return root;
         }
 
@@ -356,7 +442,7 @@ namespace BreadPrototype
                 if (i == 0 && Finished)
                     Primitive(PrimitiveType.Sphere, "별꽃 간판 장식", p + new Vector3(0,2.2f,-2.25f), new(.55f,.32f,.17f), C("#FFDC72"));
 
-                string sign = i == 0 && Finished ? "별꽃 빵집 · OPEN" : ShopNames[i + 1];
+                string sign = i == 0 && Finished ? HomeName + " · OPEN" : RoomName((Room)(i + 1));
                 AddSpot(FrontDoor(i), sign, Interaction.FrontDoor, () => Visit(index, false), i);
                 if (i is 2 or 4)
                 {
@@ -374,9 +460,9 @@ namespace BreadPrototype
                 Primitive(PrimitiveType.Sphere, "나무 수관", p + Vector3.up*1.65f, new(1.65f,2.05f,1.6f), i%2 == 0 ? C("#708D68") : C("#8DA16E"));
             }
             Vector3 resident = new(2.1f,0,.1f);
-            Transform residentModel = Creature("밤톨", C("#C98D6F"), C("#8A6E9E"), area);
+            Transform residentModel = Creature("대굴", C("#C98D6F"), C("#8A6E9E"), area);
             residentModel.position = resident;
-            AddSpot(resident, "밤톨과 이야기", Interaction.Resident, TalkResident, parent: residentModel);
+            AddSpot(resident, "대굴과 이야기", Interaction.Resident, TalkResident, parent: residentModel);
         }
 
         private void Visit(int index, bool back)
@@ -390,7 +476,7 @@ namespace BreadPrototype
         private void ExtendVillage(Layout layout)
         {
             Transform village = layout?.root ?? area;
-            if (village.Find("동쪽 잡화점 골목") != null) return;
+            if (village.Find("동쪽 덜컹상회 골목") != null) return;
             Transform ground = village.Find("초원");
             ground.localPosition += Vector3.right * 5;
             ground.localScale += Vector3.right * 10;
@@ -398,17 +484,17 @@ namespace BreadPrototype
             Material wood = village.Find("분수").GetComponent<Renderer>().sharedMaterial;
             Material green = ground.GetComponent<Renderer>().sharedMaterial;
             Material trim = village.Find("내 빵집 · 외관/지붕")?.GetComponent<Renderer>().sharedMaterial ?? road;
-            var extension = new GameObject("동쪽 잡화점 골목").transform;
+            var extension = new GameObject("동쪽 덜컹상회 골목").transform;
             extension.SetParent(village,false);
             AddInteriorPanel(extension,"동쪽 오솔길",new(19,.01f,0),new(12,.05f,3.6f),road);
-            AddInteriorPanel(extension,"잡화점 앞마당",new(24,.01f,4),new(5,.05f,8),road);
+            AddInteriorPanel(extension,"덜컹상회 앞마당",new(24,.01f,4),new(5,.05f,8),road);
             AddInteriorPanel(extension,"뒤뜰 길",new(26.5f,.01f,9),new(5,.05f,2.5f),road);
-            AddInteriorPanel(extension,"잡화점 지붕",new(24,2.55f,5.7f),new(5,.24f,3.1f),trim);
-            Renderer counter = AddInteriorPanel(extension,"잡화점 진열대",new(24,.55f,4.65f),new(3.55f,1.1f,.82f),wood);
-            AddInteriorPanel(extension,"잡화점 간판",new(24,2.25f,4.1f),new(2.4f,.42f,.15f),trim);
+            AddInteriorPanel(extension,"덜컹상회 지붕",new(24,2.55f,5.7f),new(5,.24f,3.1f),trim);
+            Renderer counter = AddInteriorPanel(extension,"덜컹상회 진열대",new(24,.55f,4.65f),new(3.55f,1.1f,.82f),wood);
+            AddInteriorPanel(extension,"덜컹상회 간판",new(24,2.25f,4.1f),new(2.4f,.42f,.15f),trim);
             foreach (int side in new[] { -1, 1 })
             {
-                AddInteriorPanel(extension,"잡화점 기둥",new(24+side*2.08f,1.25f,5.7f),new(.19f,2.5f,.19f),wood);
+                AddInteriorPanel(extension,"덜컹상회 기둥",new(24+side*2.08f,1.25f,5.7f),new(.19f,2.5f,.19f),wood);
                 AddInteriorPanel(extension,"상품 상자",new(24+side*.83f,1.25f,4.65f),new(.55f,.27f,.5f),side > 0 ? green : trim);
             }
             for (int i = 0; i < 5; i++)
@@ -423,7 +509,7 @@ namespace BreadPrototype
                 AddInteriorPanel(extension,"게시판 다리",new(3.75f+i*.82f,.57f,-3.25f),new(.13f,1.15f,.15f),wood);
                 AddInteriorPanel(extension,"게시판 공고",new(3.75f+i*.55f,1.23f,-3.36f),new(.36f,.55f,.045f),road);
             }
-            AddTownAnchor(layout, counter, new Vector3(24,0,3.65f), "별가루 잡화점", Interaction.Shop);
+            AddTownAnchor(layout, counter, new Vector3(24,0,3.65f), "덜컹상회", Interaction.Shop);
             AddTownAnchor(layout, board, new Vector3(3.75f,0,-4.02f), "광장 게시판", Interaction.NoticeBoard);
         }
 
@@ -469,20 +555,14 @@ namespace BreadPrototype
         private void BuyVillageItem(int item)
         {
             bool owned = (progress.purchases & (1 << item)) != 0;
-            if (Coins < ShopPrices[item] || (item != 2 && owned) || (item == 2 && progress.errand != 4)) return;
+            if (Coins < ShopPrices[item] || (item != 2 && owned) || (item == 2 && progress.pets == 0)) return;
             progress.coinsSpent += ShopPrices[item];
             if (item == 2) progress.treats++;
             else progress.purchases |= 1 << item;
             Save();
         }
 
-        private void FeedCompanion()
-        {
-            if (companion == null || progress.treats == 0) return;
-            progress.treats--;
-            progress.treatsFed++;
-            Save();
-        }
+        private void FeedCompanion() => FeedPet(progress.activePet, true);
 
         private bool OwnsScarf => (progress.purchases & 1) != 0;
         private bool OwnsPlanter => (progress.purchases & 2) != 0;
@@ -569,19 +649,19 @@ namespace BreadPrototype
 
         private void SetupInfiltration()
         {
-            SpawnAlarmSwitch();
+            scolding = false;
             Vector3 exit = new(room == Room.Baguette ? 5.9f : -5.9f,0,-2.2f);
             TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
-            spots.Add(new Spot(Entrance,"환기구로 빠져나가기",Exit,0));
+            spots.Add(new Spot(Entrance,"환기구로 빠져나가기",() => Exit(true),0));
             if (!progress.evidenceDisposed)
             {
                 Vector3 bin = room == Room.Baguette ? new(-5.6f,0,2.12f) : new(5.6f,0,.9f);
-                TrackRoomProp(Primitive(PrimitiveType.Cylinder,"증거용 휴지통",bin + Vector3.up*.38f,new(.55f,.38f,.55f),C("#777869")));
-                AddStealthTask(bin,"휴지통에 증거 버리기",() => ClueCount() == RequiredClues,
-                    "아직 버릴 증거를 다 모으지 못했어요.",() =>
+                TrackRoomProp(Primitive(PrimitiveType.Cylinder,"휴지통",bin + Vector3.up*.38f,new(.55f,.38f,.55f),C("#777869")));
+                AddStealthTask(bin,"휴지통",() => ClueCount() == RequiredClues,
+                    "버릴 게 아직 없어요.",() =>
                     {
                         progress.evidenceDisposed = true;
-                        Notify("증거를 버렸어요. 진열된 시식용 빵을 챙겨요.");
+                        Notify("주머니 속 쪽지를 몰래 버렸어요.");
                     });
             }
             if (!progress.sampleStolen)
@@ -590,12 +670,13 @@ namespace BreadPrototype
                 TrackRoomProp(Box("시식용 빵 받침",tray+Vector3.up*.43f,new(.69f,.85f,.65f),Wood));
                 GameObject sample = Primitive(PrimitiveType.Sphere,"시식용 빵",tray+Vector3.up*.96f,new(.53f,.25f,.38f),Gold);
                 TrackRoomProp(sample);
-                AddStealthTask(tray,"시식용 빵 훔치기",() => progress.evidenceDisposed,
-                    "흔적을 남기면 안 돼요. 모은 증거부터 처리해요.",() =>
+                AddStealthTask(tray,"시식용 빵 훔치기",() => true,"",() =>
                     {
                         progress.sampleStolen = true;
                         sample.SetActive(false);
-                        Notify("시식용 빵을 챙겼어요. 작업대로 가요.");
+                        // Holding the owner's notes while stealing gives the thief away.
+                        if (ClueCount() > 0 && !progress.evidenceDisposed) StartScolding();
+                        else Notify("시식용 빵을 챙겼어요.");
                     });
             }
             if (room == Room.Baguette) return;
@@ -604,7 +685,7 @@ namespace BreadPrototype
                 new(5.65f,0,-3.65f), new(5.65f,0,.5f), new(2.05f,0,.5f), new(2.05f,0,-3.65f)
             };
             for (int i = 0; i < route.Length; i++) route[i] = area.TransformPoint(route[i]);
-            watches[1].Body = Creature("순찰 직원 · 소라",
+            watches[1].Body = Creature("순찰 직원 · 따끔이",
                 Accents[(int)room-1],C("#C9A5A6"),roomProps);
             watches[1].Route = route;
             ResetWatch(watches[1],1);
@@ -621,19 +702,6 @@ namespace BreadPrototype
                 Save();
             },0);
             spots.Add(spot);
-        }
-
-        private void SpawnAlarmSwitch()
-        {
-            Vector3 position = room == Room.Baguette ? new(-4.8f,0,3.4f) : new(5.55f,0,-.6f);
-            var bell = Box("경보 종", position + Vector3.up*.33f, new(.43f,.52f,.43f), Rose);
-            TrackRoomProp(bell);
-            AddTemporarySpot(area.TransformPoint(position), "경보 종 잠그기", () =>
-            {
-                alarmSilenced = true;
-                bell.SetActive(false);
-                Notify("종을 잠갔어요. 발소리를 줄이려면 Shift를 누르고 이동해요.");
-            });
         }
 
         private void AddTemporarySpot(Vector3 position, string label, Action action)
@@ -664,34 +732,75 @@ namespace BreadPrototype
             if (!CanAdvanceErrand) return;
             progress.errand++;
             Save();
-            if (progress.errand == 4)
-            {
-                SpawnCompanion();
-                Notify("의뢰 완료! 보리가 마을 산책에 함께해요.");
-            }
+            if (progress.errand == 4) Notify("게시판 의뢰를 모두 해결했어요! 마을이 고마워해요.");
             else SpawnErrandFind();
         }
 
         private void SpawnCompanion()
         {
-            if (companion != null || room != Room.Village) return;
-            companion = Creature("보리", C("#F1C782"), C("#7A9A83"), roomProps);
+            if (companion != null || room != Room.Village || progress.activePet < 0) return;
+            companion = PlantFriend(PetName, progress.activePet, roomProps);
             companion.localScale = Vector3.one * .42f;
             companion.position = hero.position - hero.forward * 1.2f;
         }
 
+        private void AdoptPet(int kind, string name)
+        {
+            progress.pets |= 1 << kind;
+            progress.petNames[kind] = name;
+            progress.petFullness[kind] = 100;
+            Vector3 position = hero.position - hero.forward * 1.2f;
+            VillageWalker wild = walkers.Find(walker => walker.Animal && walker.Index == kind);
+            if (wild != null)
+            {
+                position = wild.Body.position;
+                walkers.Remove(wild);
+                Destroy(wild.Body.gameObject);
+            }
+            SetActivePet(kind);
+            if (companion != null) companion.position = position;
+            Save();
+            Notify(Josa(name, "과", "와") + " 함께 산책해요!");
+        }
+
+        private void SetActivePet(int kind)
+        {
+            progress.activePet = kind;
+            if (companion != null) Destroy(companion.gameObject);
+            companion = null;
+            SpawnCompanion();
+        }
+
         private void UpdateCompanion(float dt)
         {
+            if (progress.activePet < 0) return;
+            float before = progress.petFullness[progress.activePet];
+            float fullness = progress.petFullness[progress.activePet] = Mathf.Max(0, before - FullnessLossPerSecond * dt);
+            if (before >= HungryLevel && fullness < HungryLevel)
+                Notify(Josa(PetName, "이", "가") + " 배고파 보여요. 가방(I)에서 밥을 줘요.");
             if (companion == null) return;
             Vector3 direction = hero.position - companion.position;
-            if (direction.sqrMagnitude <= 1.5f) return;
+            // A starving pet sits down and waits to be fed.
+            if (direction.sqrMagnitude <= 1.5f || fullness <= 0) return;
             companion.rotation = Quaternion.LookRotation(direction);
-            if (direction.sqrMagnitude > 49)
+            if (direction.sqrMagnitude > 49 && fullness >= HungryLevel)
             {
-                companion.position = hero.position;
+                companion.position = hero.position - hero.forward * 1.2f;
                 return;
             }
-            companion.position = Move(companion.position, direction.normalized * (5.3f * dt), .15f);
+            float speed = fullness < HungryLevel ? 2.2f : 5.3f;
+            companion.position = Move(companion.position, direction.normalized * (speed * dt), .15f);
+        }
+
+        private void FeedPet(int kind, bool treat)
+        {
+            if (kind < 0 || (progress.pets & (1 << kind)) == 0) return;
+            if (treat ? progress.treats == 0 : progress.samples == 0) return;
+            if (treat) { progress.treats--; progress.treatsFed++; }
+            else progress.samples--;
+            progress.petFullness[kind] = Mathf.Min(100, progress.petFullness[kind] + (treat ? 45 : 25));
+            Save();
+            Notify(Josa(progress.petNames[kind], "이", "가") + " 맛있게 먹었어요!");
         }
 
         private Vector3 VaryBakerPosition(Transform baker)
@@ -727,7 +836,7 @@ namespace BreadPrototype
             EncloseInterior(area);
 
             if (!OnMission || recording != null)
-                AddSpot(new Vector3(0,0,-4.85f), "마을로 나가기", Interaction.Exit, Exit, parent: mat);
+                AddSpot(new Vector3(0,0,-4.85f), "마을로 나가기", Interaction.Exit, () => Exit(false), parent: mat);
             if (recording != null) recording.spawn = Marker("입장 · 체크포인트", new Vector3(0,0,-4.4f), mat);
             AddSpot(Table + new Vector3(0,0,-1), "작업대", Interaction.Workbench, UseBench, parent: bench);
             if (Infiltration) { BuildInfiltration(); return; }
@@ -742,7 +851,7 @@ namespace BreadPrototype
                 return;
             }
             Vector3 baker = new(-2.6f,0,1.5f);
-            string name = room == Room.Bread ? "모아" : "벨라";
+            string name = room == Room.Bread ? "몽실" : "라떼";
             Transform bakerModel = Creature(name, accent, Cream, area);
             bakerModel.position = baker;
             AddSpot(Application.isPlaying ? VaryBakerPosition(bakerModel) : baker, name + "와 이야기", Interaction.Baker, TalkBaker, parent: bakerModel);
@@ -812,7 +921,7 @@ namespace BreadPrototype
             patrol = room == Room.Baguette
                 ? new[] { new Vector3(-4,0,4.35f), new Vector3(.45f,0,4.35f), new Vector3(.45f,0,-2.6f), new Vector3(-4,0,-2.6f) }
                 : new[] { new Vector3(-1.65f,0,4.4f), new Vector3(2.45f,0,4.4f), new Vector3(2.45f,0,-1.1f), new Vector3(-1.65f,0,-1.1f) };
-            guard = Creature(room == Room.Baguette ? "루핀" : "로제", Accents[(int)room-1], Cream, area);
+            guard = Creature(room == Room.Baguette ? "애옹" : "로지", Accents[(int)room-1], Cream, area);
             ResetGuard();
             if (recording != null)
             {
@@ -834,14 +943,34 @@ namespace BreadPrototype
         private void CollectClue(int index, GameObject paper)
         {
             if (!OnMission) return;
-            if (!alarmSilenced) { Notify("쪽지 선반에 경보 줄이 연결돼 있어요. 먼저 종을 잠가요."); return; }
             string[] notes = room == Room.Baguette
                 ? new[] { "발효시킨 담백한 반죽, 끝맛은 살짝 짭짤하게", "길게 빚어서 겉은 바삭하게" }
                 : new[] { "발효 없이 만드는 고소한 시트", "상큼한 과일 맛은 가운데에", "단맛은 속 재료에서만 내기" };
             progress.clues |= 1 << index;
             if (paper != null) paper.SetActive(false);
-            Notify("단서 · " + notes[index]);
+            Vector3 alarm = paper != null ? paper.transform.position : hero.position;
+            alarm.y = 0;
+            // The shelf is wired to a siren: everyone on patrol comes to check the spot.
+            foreach (Watch watch in watches)
+            {
+                if (watch.Body == null || watch.Chasing) continue;
+                watch.Investigate = alarm;
+                watch.InvestigateUntil = -1;
+            }
+            Notify("삐용삐용! 사이렌이 울렸어요.  단서 · " + notes[index]);
             Save();
+        }
+
+        private void StartScolding()
+        {
+            Watch owner = watches[0];
+            if (owner.Body == null) return;
+            scolding = true;
+            owner.Chasing = true;
+            owner.Suspicion = DetectionThreshold;
+            owner.LastSeen = hero.position;
+            owner.Lost = 0;
+            Notify(owner.Body.name + ": 거기 서! 내 쪽지까지 들고 빵을 훔쳐?!");
         }
 
         private void ResetGuard()
@@ -858,6 +987,7 @@ namespace BreadPrototype
             watch.Body.rotation = Quaternion.LookRotation(watch.Route[watch.Next] - watch.Route[start]);
             watch.Suspicion = watch.Lost = 0;
             watch.Chasing = false;
+            watch.Investigate = null;
         }
 
         private void UpdateGuard(float dt)
@@ -869,6 +999,16 @@ namespace BreadPrototype
             foreach (Watch watch in watches)
             {
                 if (watch.Body == null || !AdvanceWatch(watch,moving,sneaking,dt)) continue;
+                if (scolding && watch == watches[0])
+                {
+                    scolding = false;
+                    progress.sampleStolen = false;
+                    string owner = watch.Body.name;
+                    Enter(room,Entrance);
+                    caughtUntil = Now + 1.05f;
+                    Show(owner + ": 내 쪽지를 몰래 들고 다니면서 빵까지 훔치다니! 빵은 돌려받을게. 썩 나가!");
+                    return;
+                }
                 hero.position = Entrance;
                 caughtUntil = Now + 1.05f;
                 foreach (Watch patrolWatch in watches)
@@ -885,9 +1025,20 @@ namespace BreadPrototype
             float range = sneaking ? 3.1f : room == Room.Baguette ? 5.7f : 7f;
             bool sees = delta.sqrMagnitude < range*range &&
                 Vector3.Dot(watch.Body.forward,delta.normalized) > (sneaking ? .78f : .57f);
-            bool hears = moving && delta.sqrMagnitude < (alarmSilenced ? 2.9f : 6.25f);
+            bool hears = moving && delta.sqrMagnitude < 2.9f;
             bool visible = hiding == 0 && (sees || hears) && !BlockedSight(watch.Body.position,hero.position);
-            if (visible)
+            if (scolding && watch == watches[0])
+            {
+                // The angry owner knows where the thief is unless they hide; hiding long enough shakes them off.
+                if (hiding == 0) { watch.LastSeen = hero.position; watch.Lost = 0; }
+                else if ((watch.Lost += dt) >= 4)
+                {
+                    scolding = watch.Chasing = false;
+                    watch.Suspicion = 0;
+                    Notify(watch.Body.name + ": 어디 갔지...? 분명 여기 있었는데.");
+                }
+            }
+            else if (visible)
             {
                 watch.LastSeen = hero.position;
                 watch.Lost = 0;
@@ -902,15 +1053,23 @@ namespace BreadPrototype
             }
             if (watch.Chasing && hiding == 0 && delta.sqrMagnitude < .67f && !BlockedSight(watch.Body.position,hero.position))
                 return true;
-            Vector3 target = watch.Chasing ? watch.LastSeen : watch.Route[watch.Next];
+            bool investigating = !watch.Chasing && watch.Investigate.HasValue;
+            Vector3 target = watch.Chasing ? watch.LastSeen : investigating ? watch.Investigate.Value : watch.Route[watch.Next];
             Vector3 direction = target - watch.Body.position;
             if (direction.sqrMagnitude < .09f)
             {
-                if (!watch.Chasing) watch.Next = (watch.Next + 1) % watch.Route.Length;
+                if (investigating)
+                {
+                    // Look around the siren spot for a moment, then go back on patrol.
+                    if (watch.InvestigateUntil < 0) watch.InvestigateUntil = Now + 2.6f;
+                    watch.Body.Rotate(0,140*dt,0);
+                    if (Now >= watch.InvestigateUntil) watch.Investigate = null;
+                }
+                else if (!watch.Chasing) watch.Next = (watch.Next + 1) % watch.Route.Length;
                 return false;
             }
             watch.Body.rotation = Quaternion.LookRotation(direction);
-            float speed = watch.Chasing ? 5.1f : room == Room.Baguette ? 1.85f : 2.35f;
+            float speed = watch.Chasing ? (scolding ? 3.9f : 5.1f) : investigating ? 3.2f : room == Room.Baguette ? 1.85f : 2.35f;
             watch.Body.position = Move(watch.Body.position,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),.22f);
             return false;
         }
@@ -959,13 +1118,14 @@ namespace BreadPrototype
 
         private void Interact() => Nearest()?.Action();
 
-        private void Exit()
+        // During a break-in the thief may leave through the vent or simply walk out the front door.
+        private void Exit(bool throughPassage)
         {
             int index = (int)room - 1;
             bool stealth = OnMission;
             bool escaped = stealth && progress.fieldBake;
             float doorClearance = villagePlazaLayout && index == 0 ? 1.65f : .5f;
-            Vector3 arrival = stealth ? PassageOutside(room) : FrontDoor(index) + FrontDoorOutward(index) * doorClearance;
+            Vector3 arrival = stealth && throughPassage ? PassageOutside(room) : FrontDoor(index) + FrontDoorOutward(index) * doorClearance;
             if (escaped) Complete();
             progress.publicVisit = false;
             Enter(Room.Village,arrival);
@@ -978,7 +1138,7 @@ namespace BreadPrototype
             {
                 progress.prologue = true;
                 Save();
-                Show("모아의 편지: 햇살 빵집에서 일손을 구해. 첫 빵을 같이 만들어 보자!\n\n배운 빵은 여기서 연습하고, 레시피 도감은 Tab으로 열 수 있어요.");
+                Show("몽실의 편지: 몽글공방에서 일손을 구해. 첫 빵을 같이 만들어 보자!\n\n배운 빵은 여기서 연습하고, 레시피 도감은 Tab으로 열 수 있어요.");
                 return;
             }
             mode = ScreenMode.Practice;
@@ -994,7 +1154,7 @@ namespace BreadPrototype
                 Show("완벽해! " + bread + " 만드는 법을 도감에 적어 두렴.");
                 return;
             }
-            if (RejectOtherBread(room == Room.Cafe ? "벨라" : "모아")) return;
+            if (RejectOtherBread(room == Room.Cafe ? "라떼" : "몽실")) return;
             if (room == Room.Cafe && !progress.puzzle)
             {
                 puzzleIndex = 0;
@@ -1031,7 +1191,7 @@ namespace BreadPrototype
             if (RejectOtherBread(name)) return;
             progress.accepted = true;
             Save();
-            Show(name + ": " + Current.Hint + "\n\n내 빵집의 작업대에서 만들어요.");
+            Show(name + ": " + Current.Hint + $"\n\n{HomeName}의 작업대에서 만들어요.");
         }
 
         private void PopulateVillage()
@@ -1048,23 +1208,23 @@ namespace BreadPrototype
             }
             if (villagePlazaLayout)
             {
-                AddVillageWalker("하루",0,false,new(-11.6f,0,0),new(-8,0,0),new(-4.5f,0,-2.8f),new(-7,0,-6),new(-11.6f,0,-5.6f));
-                AddVillageWalker("누리",1,false,new(7,0,0),new(15,0,0),new(15,0,10.9f),
+                AddVillageWalker("뭉치",0,false,new(-11.6f,0,0),new(-8,0,0),new(-4.5f,0,-2.8f),new(-7,0,-6),new(-11.6f,0,-5.6f));
+                AddVillageWalker("쿠왕",1,false,new(7,0,0),new(15,0,0),new(15,0,10.9f),
                     new(8,0,10.9f),new(5.3f,0,7),new(6.6f,0,2.5f));
-                AddVillageWalker("미소",2,false,new(21.5f,0,.3f),new(24,0,1.25f),new(26.7f,0,3.5f),new(26.7f,0,10.9f),
+                AddVillageWalker("휘릭",2,false,new(21.5f,0,.3f),new(24,0,1.25f),new(26.7f,0,3.5f),new(26.7f,0,10.9f),
                     new(21.5f,0,10.9f));
-                AddVillageWalker("콩이",0,true,new(-8.3f,0,10.6f),new(-5.6f,0,10.7f),new(-3.5f,0,11.3f));
+                AddVillageWalker("새싹 친구",0,true,new(-8.3f,0,10.6f),new(-5.6f,0,10.7f),new(-3.5f,0,11.3f));
             }
             else
             {
-                AddVillageWalker("하루",0,false,new(-8,0,-.8f),new(-5.8f,0,-3.8f),new(-2.8f,0,-4.8f),new(-6.4f,0,-5.6f));
-                AddVillageWalker("누리",1,false,new(5.5f,0,.4f),new(7,0,-2.7f),new(13.2f,0,-2.7f),new(15.5f,0,-.6f),
+                AddVillageWalker("뭉치",0,false,new(-8,0,-.8f),new(-5.8f,0,-3.8f),new(-2.8f,0,-4.8f),new(-6.4f,0,-5.6f));
+                AddVillageWalker("쿠왕",1,false,new(5.5f,0,.4f),new(7,0,-2.7f),new(13.2f,0,-2.7f),new(15.5f,0,-.6f),
                     new(15.5f,0,-3.7f),new(6.2f,0,-3.7f));
-                AddVillageWalker("미소",2,false,new(21,0,.3f),new(24,0,1.25f),new(26.7f,0,3.5f),new(26.7f,0,7.25f),
+                AddVillageWalker("휘릭",2,false,new(21,0,.3f),new(24,0,1.25f),new(26.7f,0,3.5f),new(26.7f,0,7.25f),
                     new(21,0,7.25f));
-                AddVillageWalker("콩이",0,true,new(-7.8f,0,15.6f),new(-4.8f,0,16.45f),new(-1.9f,0,15.6f));
+                AddVillageWalker("새싹 친구",0,true,new(-7.8f,0,15.6f),new(-4.8f,0,16.45f),new(-1.9f,0,15.6f));
             }
-            AddVillageWalker("밤비",1,true,new(24.1f,0,9.3f),new(26.1f,0,10.45f),new(27.7f,0,8.9f));
+            AddVillageWalker("꽃새싹 친구",1,true,new(24.1f,0,9.3f),new(26.1f,0,10.45f),new(27.7f,0,8.9f));
             Vector3[] stamps = villagePlazaLayout
                 ? new Vector3[] { new(-10.85f,0,6.6f),new(-4.8f,0,11.2f),new(25.9f,0,9.55f) }
                 : new Vector3[] { new(-14,0,5),new(-3,0,15.3f),new(25.9f,0,9.55f) };
@@ -1078,7 +1238,8 @@ namespace BreadPrototype
 
         private void AddVillageWalker(string name, int index, bool animal, params Vector3[] route)
         {
-            Transform body = Creature(name,animal ? C("#E4C291") : Accents[index+1],Cream,roomProps);
+            if (animal && (progress.pets & (1 << index)) != 0) return;
+            Transform body = animal ? PlantFriend(name,index,roomProps) : Creature(name,Accents[index+1],Cream,roomProps);
             body.position = route[0];
             if (animal) body.localScale = Vector3.one*.36f;
             else
@@ -1132,24 +1293,24 @@ namespace BreadPrototype
 
         private void PlaceBreadBait()
         {
-            if (!HasBaitDish) { Notify("잡화점에서 빵 미끼 접시를 살 수 있어요."); return; }
+            if (!HasBaitDish) { Notify("덜컹상회에서 빵 미끼 접시를 살 수 있어요."); return; }
             if (baitDish != null) { Notify("미끼를 놓아 둔 곳에서 조금 기다려요."); return; }
             if (progress.samples == 0) { Notify("직접 구운 빵이 한 조각 필요해요."); return; }
             RefreshDaily();
             float nearest = 4.5f*4.5f;
             foreach (VillageWalker walker in walkers)
             {
-                if (!walker.Animal || (progress.befriendedToday & (1 << walker.Index)) != 0) continue;
+                if (!walker.Animal) continue;
                 float distance = (walker.Body.position-hero.position).sqrMagnitude;
                 if (distance >= nearest || BlockedSight(walker.Body.position,hero.position)) continue;
                 nearest = distance;
                 baitTarget = walker;
             }
-            if (baitTarget == null) { Notify("아직 빵을 맛보지 않은 작은 동물 가까이에서 놓아 보세요."); return; }
+            if (baitTarget == null) { Notify("식물 친구 가까이에서 놓아 보세요."); return; }
             baitDish = Primitive(PrimitiveType.Cylinder,"빵 미끼 접시",hero.position + Vector3.up*.07f,
                 new(.5f,.035f,.5f),Cream,roomProps);
             Primitive(PrimitiveType.Sphere,"미끼 빵",new(0,1.2f,0),new(.55f,.7f,.55f),Gold,baitDish.transform);
-            Notify("접시를 놓았어요. 동물이 가까이 올 때까지 기다려요.");
+            Notify("접시를 놓았어요. 식물 친구가 가까이 올 때까지 기다려요.");
         }
 
         private void CompleteBreadBait(VillageWalker walker)
@@ -1162,7 +1323,16 @@ namespace BreadPrototype
             Destroy(baitDish);
             baitDish = null;
             baitTarget = null;
-            Notify(walker.Body.name + "가 빵 냄새를 맡고 다가왔어요!");
+            int affinity = progress.petAffinity[walker.Index] = Mathf.Min(BaitsToBefriend, progress.petAffinity[walker.Index] + 1);
+            Save();
+            if (affinity < BaitsToBefriend)
+            {
+                Notify(Josa(walker.Body.name, "이", "가") + $" 빵을 먹었어요. 친해지는 중 ♥ {affinity}/{BaitsToBefriend}");
+                return;
+            }
+            petCandidate = walker.Index;
+            BeginTextInput("");
+            mode = ScreenMode.PetNaming;
         }
 
         private void RefreshDaily()
@@ -1172,16 +1342,44 @@ namespace BreadPrototype
             if (progress.dailyDate == date) return;
             progress.dailyDate = date;
             progress.dailyState = progress.dailyScore = progress.promotedToday = progress.befriendedToday = 0;
-            progress.dailyKind = today.DayOfYear % (HasBaitDish ? 3 : progress.learned != 0 ? 2 : 1);
+            bool wildFriendsLeft = progress.pets != (1 << PetKinds.Length) - 1;
+            progress.dailyKind = today.DayOfYear % (HasBaitDish && wildFriendsLeft ? 3 : progress.learned != 0 ? 2 : 1);
         }
 
         private void StampWalk(int index)
         {
             RefreshDaily();
-            if (progress.dailyState != 1 || progress.dailyKind != 0) { Notify("광장의 밤톨에게 산책 의뢰를 받은 뒤 도장을 찍을 수 있어요."); return; }
-            progress.dailyScore |= 1 << index;
+            if (progress.dailyState != 1 || progress.dailyKind != 0) { Notify("광장의 대굴에게 산책 의뢰를 받은 뒤 도장을 찍을 수 있어요."); return; }
+            if ((progress.dailyScore & (1 << index)) != 0) { Notify("여기는 오늘 이미 도장을 찍었어요."); return; }
+            stampIndex = index;
+            stampProgress = 0;
+            for (int i = 0; i < stampSequence.Length; i++) stampSequence[i] = UnityEngine.Random.Range(0, 4);
+            feedback = "";
+            mode = ScreenMode.Stamp;
+        }
+
+        private static readonly string[] StampKeys = { "↑", "←", "↓", "→" };
+
+        private void UpdateStampGame(Keyboard keys)
+        {
+            if (keys == null) return;
+            int pressed = keys.wKey.wasPressedThisFrame || keys.upArrowKey.wasPressedThisFrame ? 0
+                : keys.aKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame ? 1
+                : keys.sKey.wasPressedThisFrame || keys.downArrowKey.wasPressedThisFrame ? 2
+                : keys.dKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame ? 3 : -1;
+            if (pressed < 0) return;
+            if (pressed != stampSequence[stampProgress])
+            {
+                stampProgress = 0;
+                feedback = "앗, 도장이 번졌어요! 처음부터 다시 눌러요.";
+                return;
+            }
+            feedback = "";
+            if (++stampProgress < stampSequence.Length) return;
+            progress.dailyScore |= 1 << stampIndex;
             Save();
-            Notify($"산책 도장 {DailyProgress}/3");
+            mode = ScreenMode.Explore;
+            Notify($"쾅! 산책 도장 {DailyProgress}/3");
         }
 
         private void CountDailyAction(int kind)
@@ -1245,10 +1443,10 @@ namespace BreadPrototype
                 leavingEnding = false;
                 return;
             }
-            if (progress.pending == progress.quest) { Notify(OnMission ? "완성했어요. 들어온 곳으로 빠져나가요." : "완성한 빵을 의뢰인에게 가져가세요."); return; }
-            if (OnMission && (!alarmSilenced || !progress.evidenceDisposed || !progress.sampleStolen))
+            if (progress.pending == progress.quest) { Notify(OnMission ? "완성했어요. 들키지 않게 빠져나가요." : "완성한 빵을 의뢰인에게 가져가세요."); return; }
+            if (OnMission && (ClueCount() < RequiredClues || !progress.evidenceDisposed || !progress.sampleStolen))
             {
-                Notify("증거를 처리하고 시식용 빵을 챙긴 뒤에 작업할 수 있어요.");
+                Notify("아직 준비가 덜 된 것 같아요.");
                 return;
             }
             if (!OnMission && progress.quest != 7 && !progress.accepted) { Notify("먼저 의뢰를 받아요."); return; }
