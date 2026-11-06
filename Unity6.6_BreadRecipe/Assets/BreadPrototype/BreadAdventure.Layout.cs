@@ -6,7 +6,7 @@ namespace BreadPrototype
 {
     public sealed partial class BreadAdventure
     {
-        private enum Interaction { FrontDoor, BackDoor, Resident, Exit, Workbench, Book, Baker, Hide, Clue }
+        private enum Interaction { FrontDoor, BackDoor, Resident, Exit, Workbench, Book, Baker, Hide, Clue, NoticeBoard, Shop }
 
         [Serializable]
         private sealed class Anchor
@@ -28,6 +28,7 @@ namespace BreadPrototype
         }
 
         [SerializeField] private Layout[] layouts;
+        [SerializeField] private bool villagePlazaLayout;
         private Layout recording;
         private Transform geometryParent;
         private bool HasLayout => layouts != null && layouts.Length == ShopNames.Length && layouts[0]?.root != null;
@@ -50,11 +51,17 @@ namespace BreadPrototype
 
         private Vector3 DoorLocation(int shop, Interaction kind, Vector3 fallback)
         {
-            if (!HasLayout) return fallback;
+            Transform point = DoorAnchor(shop, kind);
+            return point != null ? point.position : fallback;
+        }
+
+        private Transform DoorAnchor(int shop, Interaction kind)
+        {
+            if (!HasLayout) return null;
             foreach (Anchor anchor in layouts[(int)Room.Village].anchors)
                 if (anchor.interaction == kind && anchor.argument == shop && anchor.point != null)
-                    return anchor.point.position;
-            return fallback;
+                    return anchor.point;
+            return null;
         }
 
         private void BindLayout(Layout layout)
@@ -68,17 +75,23 @@ namespace BreadPrototype
             }
             foreach (Anchor anchor in layout.anchors)
             {
-                if (anchor.point == null || !anchor.point.gameObject.activeInHierarchy) continue;
                 int clue = anchor.interaction == Interaction.Clue ? 1 << anchor.argument : 0;
-                if (clue != 0 && (progress.clues & clue) != 0)
+                if (clue != 0)
                 {
-                    if (anchor.prop != null) anchor.prop.SetActive(false);
-                    continue;
+                    bool available = OnMission && (progress.clues & clue) == 0;
+                    if (anchor.prop != null) anchor.prop.SetActive(available);
+                    if (!available) continue;
                 }
-                if (clue != 0 && anchor.prop != null) anchor.prop.SetActive(true);
+                if (anchor.point == null || !anchor.point.gameObject.activeInHierarchy) continue;
+                if (anchor.interaction == Interaction.Hide && !OnMission) continue;
+                if (anchor.interaction == Interaction.Exit && OnMission) continue;
+                if (anchor.interaction == Interaction.BackDoor) continue;
                 string label = Finished && anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
                     ? "별꽃 빵집 · OPEN" : anchor.label;
-                spots.Add(new Spot(anchor.point.position, label, () => RunInteraction(anchor), clue));
+                if (anchor.interaction == Interaction.Book) label = "연습 작업대";
+                Vector3 position = anchor.interaction == Interaction.Baker
+                    ? VaryBakerPosition(anchor.point.parent) : anchor.point.position;
+                spots.Add(new Spot(position, label, () => RunInteraction(anchor), clue));
             }
             if (room == Room.Home && Finished && bench != null) MakeResultModel(7);
             guard = layout.patroller;
@@ -100,10 +113,12 @@ namespace BreadPrototype
                 case Interaction.Resident: TalkResident(); break;
                 case Interaction.Exit: Exit(); break;
                 case Interaction.Workbench: if (bench != null) UseBench(); break;
-                case Interaction.Book: OpenBook(); break;
+                case Interaction.Book: UsePracticeBench(); break;
                 case Interaction.Baker: TalkBaker(); break;
                 case Interaction.Hide: ToggleHide(); break;
                 case Interaction.Clue: CollectClue(anchor.argument, anchor.prop); break;
+                case Interaction.NoticeBoard: mode = ScreenMode.NoticeBoard; break;
+                case Interaction.Shop: mode = ScreenMode.Shop; break;
             }
         }
 
@@ -161,8 +176,8 @@ namespace BreadPrototype
                 area = new GameObject($"{i:00} · {ShopNames[i]}").transform;
                 area.SetParent(group, false);
                 recording = layouts[i] = new Layout { root = area };
-                if (room == Room.Village) BuildVillage();
-                else BuildInterior();
+                if (room == Room.Village) { BuildVillage(); ExtendVillage(recording); }
+                else { BuildInterior(); ResizeInterior(area, i); }
                 if (room != Room.Village) recording.workbench = bench;
                 area.position = positions[i];
                 recording = null;
