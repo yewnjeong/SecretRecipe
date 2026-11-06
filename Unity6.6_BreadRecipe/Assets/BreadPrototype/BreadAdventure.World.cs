@@ -27,6 +27,8 @@ namespace BreadPrototype
         private Shader worldShader;
         private Transform companion;
         private CapsuleCollider[] bodies = Array.Empty<CapsuleCollider>();
+        // Inner wall faces of the current interior, relative to its origin (x/z).
+        private Vector2 roomMin = new(-6.77f, -5.34f), roomMax = new(6.77f, 5.34f);
         private const float HeroRadius = .27f;
         private float guestWarningUntil;
         private Transform roomProps;
@@ -161,6 +163,7 @@ namespace BreadPrototype
                 area.SetParent(transform);
             }
             room = destination;
+            UpdateRoomBounds();
             roomProps = new GameObject("플레이 소품").transform;
             roomProps.SetParent(area,false);
             homePlanter = null;
@@ -244,6 +247,24 @@ namespace BreadPrototype
             if (save) Save();
         }
 
+        // Interiors can be resized in the scene, so the walkable area comes from the walls themselves.
+        private void UpdateRoomBounds()
+        {
+            Renderer left = area.Find("왼쪽 벽")?.GetComponent<Renderer>(), right = area.Find("오른쪽 벽")?.GetComponent<Renderer>();
+            Renderer back = area.Find("뒷벽")?.GetComponent<Renderer>(), front = area.Find("앞벽")?.GetComponent<Renderer>();
+            if (room == Room.Village || left == null || right == null || back == null || front == null) return;
+            Vector3 origin = area.position;
+            roomMin = new Vector2(left.bounds.max.x - origin.x, front.bounds.max.z - origin.z);
+            roomMax = new Vector2(right.bounds.min.x - origin.x, back.bounds.min.z - origin.z);
+        }
+
+        // Converts a point measured from the inner walls into the interior's local space.
+        private Vector3 RoomLocal(float x, float z)
+        {
+            Vector3 scale = area.lossyScale;
+            return new Vector3(x / scale.x, 0, z / scale.z);
+        }
+
         private void UpdateCameraWalls(Vector3 cameraPosition, bool cutaway)
         {
             foreach (Renderer wall in rearCameraWalls)
@@ -262,11 +283,10 @@ namespace BreadPrototype
             if (cameraCeiling == null) return offset;
             const float padding = .22f;
             Vector3 origin = area.position;
-            Vector3 scale = area.lossyScale;
             float limit = 1;
-            limit = Mathf.Min(limit, CameraWallFraction(focus.x, offset.x, origin.x - 6.77f*scale.x + padding, origin.x + 6.77f*scale.x - padding));
+            limit = Mathf.Min(limit, CameraWallFraction(focus.x, offset.x, origin.x + roomMin.x + padding, origin.x + roomMax.x - padding));
             limit = Mathf.Min(limit, CameraWallFraction(focus.y, offset.y, origin.y + padding, cameraCeiling.bounds.min.y - padding));
-            limit = Mathf.Min(limit, CameraWallFraction(focus.z, offset.z, origin.z - 5.34f*scale.z + padding, origin.z + 5.34f*scale.z - padding));
+            limit = Mathf.Min(limit, CameraWallFraction(focus.z, offset.z, origin.z + roomMin.y + padding, origin.z + roomMax.y - padding));
             return offset * Mathf.Clamp(limit, .08f, 1);
         }
 
@@ -590,7 +610,7 @@ namespace BreadPrototype
 
         private void BuildHomeStorage()
         {
-            Vector3 location = new(-5.75f,0,.25f);
+            Vector3 location = RoomLocal(roomMin.x + .55f, .25f);
             var cabinet = Box("꾸미기 수납장",location+Vector3.up*.62f,new(.85f,1.24f,1.27f),Wood);
             TrackRoomProp(cabinet);
             TrackRoomProp(Box("수납장 손잡이",location+new Vector3(.45f,.65f,0),new(.13f,.16f,.24f),Gold));
@@ -614,7 +634,7 @@ namespace BreadPrototype
             {
                 homePlanter = new GameObject("구매한 꽃화분").transform;
                 homePlanter.SetParent(roomProps,false);
-                homePlanter.localPosition = new Vector3(-4.8f,0,3.45f);
+                homePlanter.localPosition = RoomLocal(roomMin.x + 1.6f, roomMax.y - 2.05f);
                 Primitive(PrimitiveType.Cylinder,"화분",Vector3.up*.23f,new(.52f,.23f,.52f),Wood,homePlanter);
                 Primitive(PrimitiveType.Sphere,"꽃잎",Vector3.up*.56f,new(.52f,.39f,.51f),Rose,homePlanter);
             }
@@ -808,8 +828,10 @@ namespace BreadPrototype
             if (!bakerHomes.TryGetValue(baker, out Vector3 home))
                 bakerHomes[baker] = home = baker.localPosition;
             int variation = (shopVisits[(int)room] - 1 + progress.quest) % 3;
-            baker.localPosition = home + (variation == 0 ? Vector3.zero : variation == 1
-                ? new Vector3(-1.7f,0,-2.2f) : new Vector3(2.8f,0,1.55f));
+            // Offsets were tuned for the original 13.5 x 10.7 room; shrink them with the room.
+            Vector3 shift = variation == 0 ? Vector3.zero : variation == 1 ? new Vector3(-1.7f,0,-2.2f) : new Vector3(2.8f,0,1.55f);
+            Vector3 fit = RoomLocal(roomMax.x / 6.77f, roomMax.y / 5.34f);
+            baker.localPosition = home + new Vector3(shift.x * fit.x, 0, shift.z * fit.z);
             return baker.position;
         }
 
@@ -1093,10 +1115,11 @@ namespace BreadPrototype
         private Vector3 Move(Vector3 p, Vector3 velocity, float radius)
         {
             Vector3 next = p;
-            Vector3 scale = area.lossyScale;
-            next.x = Mathf.Clamp(p.x + velocity.x, room == Room.Village ? -20 : -6.45f*scale.x, room == Room.Village ? 30 : 6.45f*scale.x);
+            bool village = room == Room.Village;
+            Vector3 origin = area.position;
+            next.x = Mathf.Clamp(p.x + velocity.x, village ? -20 : origin.x + roomMin.x + .32f, village ? 30 : origin.x + roomMax.x - .32f);
             if (Blocked(next, radius)) next.x = p.x;
-            next.z = Mathf.Clamp(p.z + velocity.z, room == Room.Village ? -18 : -5.1f*scale.z, room == Room.Village ? 17 : 5.08f*scale.z);
+            next.z = Mathf.Clamp(p.z + velocity.z, village ? -18 : origin.z + roomMin.y + .24f, village ? 17 : origin.z + roomMax.y - .26f);
             if (Blocked(next, radius)) next.z = p.z;
             return next;
         }
