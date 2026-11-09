@@ -7,7 +7,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure : MonoBehaviour
     {
         private enum Room { Village, Home, Bread, Baguette, Cafe, Dessert }
-        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp }
+        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp, Photo, Album }
         private enum Step { Ingredients, Knead, Shape, Technique, Oven, Result }
 
         private sealed class Recipe
@@ -59,7 +59,7 @@ namespace BreadPrototype
             "{0}에서 별꽃빵을 완성해 진열하자."
         };
         private static readonly string[] PetKinds = { "새싹", "꽃새싹" };
-        private const int NameLimit = 8, BaitsToBefriend = 3;
+        private const int NameLimit = 10, BaitsToBefriend = 3;
         private const float HungryLevel = 25, FullnessLossPerSecond = 100f / 600;
         private static readonly string[] Ingredients = { "밀가루", "물", "이스트", "버터", "딸기 크림", "소금", "설탕", "기름" };
         private static readonly string[] Techniques = { "부드러운 발효", "바삭한 굽기", "버터 층 접기", "달콤한 필링" };
@@ -130,7 +130,10 @@ namespace BreadPrototype
         private bool Finished => progress.quest == Recipes.Length;
         private bool Infiltration => room is Room.Baguette or Room.Dessert;
         private bool OnMission => !Finished && room == Current.Kitchen && Infiltration && !progress.publicVisit;
-        private bool Sneaking => OnMission && Keyboard.current?.shiftKey.isPressed == true;
+        // Shift walks slowly anywhere (and sneaks past guards on a mission); Ctrl runs.
+        private bool Walking => Keyboard.current?.shiftKey.isPressed == true;
+        private bool Running => !Walking && Keyboard.current?.ctrlKey.isPressed == true;
+        private bool Sneaking => OnMission && Walking;
         // The star garnish and flower dough are baked separately.
         private int OvenChecks => bakeRecipe == 7 ? Recipes[bakeRecipe].OvenChecks / 2 : Recipes[bakeRecipe].OvenChecks;
         private int RequiredClues => room == Room.Baguette ? 2 : 3;
@@ -153,6 +156,7 @@ namespace BreadPrototype
         {
             Application.targetFrameRate = 60;
             Load();
+            RefreshAlbum();
             CreateWorld();
             AddCreatureBody(hero);
             Room initialRoom = (Room)progress.room;
@@ -244,6 +248,11 @@ namespace BreadPrototype
                 UpdateNameInput(keys);
                 return;
             }
+            if (mode == ScreenMode.Photo)
+            {
+                UpdatePhotoMode(keys);
+                return;
+            }
             bool escape = keys?.escapeKey.wasPressedThisFrame == true;
             if (mode == ScreenMode.Ending)
             {
@@ -257,10 +266,15 @@ namespace BreadPrototype
                 else CloseOverlay();
                 return;
             }
-            if (keys?.tabKey.wasPressedThisFrame == true && mode is ScreenMode.Explore or ScreenMode.Book)
-                mode = mode == ScreenMode.Explore ? ScreenMode.Book : ScreenMode.Explore;
-            if (keys?.iKey.wasPressedThisFrame == true && mode is ScreenMode.Explore or ScreenMode.Bag)
-                mode = mode == ScreenMode.Explore ? ScreenMode.Bag : ScreenMode.Explore;
+            // Tab opens one notebook whose pages are the bag, the recipe book and the photo album.
+            bool notebook = mode is ScreenMode.Book or ScreenMode.Bag or ScreenMode.Album;
+            if (keys?.tabKey.wasPressedThisFrame == true && (notebook || mode == ScreenMode.Explore))
+                mode = mode == ScreenMode.Explore ? notebookPage : ScreenMode.Explore;
+            else if (notebook && keys != null)
+            {
+                if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) TurnNotebookPage(-1);
+                else if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) TurnNotebookPage(1);
+            }
             if (mode == ScreenMode.Stamp)
             {
                 UpdateStampGame(keys);
@@ -281,16 +295,13 @@ namespace BreadPrototype
                     if (movement.sqrMagnitude > 0)
                     {
                         hero.rotation = Quaternion.LookRotation(movement);
-                        float speed = Sneaking ? 1.95f : 4.6f;
+                        float speed = Walking ? 1.95f : Running ? 7.2f : 4.6f;
                         MoveHero(movement * (speed * Time.deltaTime));
                     }
                 }
                 if (keys?.eKey.wasPressedThisFrame == true) Interact();
-                if (mode == ScreenMode.Explore && room == Room.Village)
-                {
-                    if (keys?.bKey.wasPressedThisFrame == true) PlaceBreadBait();
-                    UpdateVillageWalkers(Time.deltaTime);
-                }
+                if (mode == ScreenMode.Explore && hiding == 0 && keys?.f2Key.wasPressedThisFrame == true) EnterPhotoMode();
+                if (mode == ScreenMode.Explore && room == Room.Village) UpdateVillageWalkers(Time.deltaTime);
                 if (mode == ScreenMode.Explore && OnMission) UpdateGuard(Time.deltaTime);
                 if (mode == ScreenMode.Explore && progress.publicVisit) UpdateGuestOwner(Time.deltaTime);
                 UpdateCompanion(Time.deltaTime);
@@ -348,7 +359,7 @@ namespace BreadPrototype
         private void LateUpdate()
         {
             if (hero == null) return;
-            SetCameraCursor(mode == ScreenMode.Explore && !cameraReleased && Application.isFocused && Mouse.current != null);
+            SetCameraCursor(mode is ScreenMode.Explore or ScreenMode.Photo && !cameraReleased && Application.isFocused && Mouse.current != null);
             bool outside = room == Room.Village;
             bool behindPlayer = mode is not (ScreenMode.Baking or ScreenMode.Ending);
             Vector3 focus = hero.position + Vector3.up * (behindPlayer ? .9f : .65f);
@@ -356,6 +367,11 @@ namespace BreadPrototype
             float distance = behindPlayer ? 4.5f : outside ? 13 : 10;
             Vector3 offset = Quaternion.Euler(pitch, cameraYaw, 0) * (Vector3.back * distance);
             float size = outside ? 3.8f : 3.3f;
+            if (mode == ScreenMode.Photo)
+            {
+                focus = photoFocus;
+                offset = Quaternion.Euler(photoPitch, photoYaw, 0) * (Vector3.back * photoDistance);
+            }
             if (mode == ScreenMode.Baking)
             {
                 focus = BakeStation.position + new Vector3(0, 1, 0);
@@ -379,7 +395,7 @@ namespace BreadPrototype
             bool snap = cameraOffset == Vector3.zero || projectionChanged;
             float blend = snap ? 1 : 1 - Mathf.Exp(-9 * Time.deltaTime);
             cameraFocus = Vector3.Lerp(cameraFocus, focus, blend);
-            cameraOffset = Vector3.Slerp(cameraOffset, offset, mode == ScreenMode.Explore
+            cameraOffset = Vector3.Slerp(cameraOffset, offset, mode is ScreenMode.Explore or ScreenMode.Photo
                 ? (snap ? 1 : 1 - Mathf.Exp(-28 * Time.deltaTime))
                 : blend);
             Vector3 visibleOffset = behindPlayer && !outside ? ConstrainIndoorCamera(cameraFocus, cameraOffset) : cameraOffset;

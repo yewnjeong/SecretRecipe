@@ -58,7 +58,7 @@ namespace BreadPrototype
         {
             "서쪽 골목, 북쪽 과수원 길, 동쪽 덜컹상회 뒤뜰에서 산책 도장을 찍어요.",
             "마을을 걷는 주민 두 명에게 직접 구운 빵을 한 조각씩 건네요.",
-            "식물 친구 근처에서 B를 눌러 빵 미끼를 놓고, 다가올 때까지 기다려요."
+            "식물 친구에게 다가가 E로 빵 미끼를 놓고, 다가올 때까지 기다려요."
         };
         private static readonly int[] DailyGoals = { 3, 2, 1 };
 
@@ -69,6 +69,7 @@ namespace BreadPrototype
             public int Next;
             public int Index;
             public bool Animal;
+            public Spot Spot;
         }
 
         private sealed class Watch
@@ -775,6 +776,7 @@ namespace BreadPrototype
             {
                 position = wild.Body.position;
                 walkers.Remove(wild);
+                spots.Remove(wild.Spot);
                 Destroy(wild.Body.gameObject);
             }
             SetActivePet(kind);
@@ -797,7 +799,7 @@ namespace BreadPrototype
             float before = progress.petFullness[progress.activePet];
             float fullness = progress.petFullness[progress.activePet] = Mathf.Max(0, before - FullnessLossPerSecond * dt);
             if (before >= HungryLevel && fullness < HungryLevel)
-                Notify(Josa(PetName, "이", "가") + " 배고파 보여요. 가방(I)에서 밥을 줘요.");
+                Notify(Josa(PetName, "이", "가") + " 배고파 보여요. 가방(Tab)에서 밥을 줘요.");
             if (companion == null) return;
             Vector3 direction = hero.position - companion.position;
             // A starving pet sits down and waits to be fed.
@@ -928,9 +930,12 @@ namespace BreadPrototype
                 Box("밀가루 선반", shelf + Vector3.up*.68f, new(2,1.36f,.85f), Wood, true);
                 Box("선반 상판", shelf + Vector3.up*1.37f, new(2.12f,.09f,.95f), Cream);
             }
-            Vector3 hideout = new(-5.7f,0,-3.3f);
-            Transform cupboard = Box("숨는 찬장", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
-            AddSpot(hideout + Vector3.back*.55f, "찬장에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
+            // One cupboard near each group of notes, so the siren never leaves the thief without cover.
+            foreach (Vector3 hideout in new[] { new Vector3(-5.7f,0,-3.3f), new Vector3(5.7f,0,-3.3f), new Vector3(-5.6f,0,3.6f) })
+            {
+                Transform cupboard = Box("숨는 찬장", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
+                AddSpot(hideout + Vector3.back*.55f, "찬장에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
+            }
             Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
             for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
             {
@@ -1047,7 +1052,7 @@ namespace BreadPrototype
             float range = sneaking ? 3.1f : room == Room.Baguette ? 5.7f : 7f;
             bool sees = delta.sqrMagnitude < range*range &&
                 Vector3.Dot(watch.Body.forward,delta.normalized) > (sneaking ? .78f : .57f);
-            bool hears = moving && delta.sqrMagnitude < 2.9f;
+            bool hears = moving && delta.sqrMagnitude < (Running ? 9f : 2.9f);
             bool visible = hiding == 0 && (sees || hears) && !BlockedSight(watch.Body.position,hero.position);
             if (scolding && watch == watches[0])
             {
@@ -1161,7 +1166,7 @@ namespace BreadPrototype
             {
                 progress.prologue = true;
                 Save();
-                Show("몽실의 편지: 몽글공방에서 일손을 구해. 첫 빵을 같이 만들어 보자!\n\n배운 빵은 여기서 연습하고, 레시피 도감은 Tab으로 열 수 있어요.");
+                Show("몽실의 편지: 몽글공방에서 일손을 구해. 첫 빵을 같이 만들어 보자!\n\n배운 빵은 여기서 연습하고, 가방과 레시피 도감은 Tab으로 열 수 있어요.");
                 return;
             }
             mode = ScreenMode.Practice;
@@ -1180,8 +1185,7 @@ namespace BreadPrototype
             if (RejectOtherBread(room == Room.Cafe ? "라떼" : "몽실")) return;
             if (room == Room.Cafe && !progress.puzzle)
             {
-                puzzleIndex = 0;
-                feedback = "";
+                StartFoldLesson();
                 mode = ScreenMode.Puzzle;
                 return;
             }
@@ -1273,7 +1277,10 @@ namespace BreadPrototype
             }
             var walker = new VillageWalker { Body = body, Route = route, Next = 1, Index = index, Animal = animal };
             walkers.Add(walker);
-            if (!animal) spots.Add(new Spot(body.position,"빵 나눠 주기 · "+name,() => PromoteBakery(walker),0,body));
+            // Bait goes down with E next to a plant friend, like any other interaction.
+            walker.Spot = animal ? new Spot(body.position,"빵 미끼 놓기",PlaceBreadBait,0,body)
+                : new Spot(body.position,"빵 나눠 주기 · "+name,() => PromoteBakery(walker),0,body);
+            spots.Add(walker.Spot);
         }
 
         private void UpdateVillageWalkers(float dt)
@@ -1381,7 +1388,8 @@ namespace BreadPrototype
             mode = ScreenMode.Stamp;
         }
 
-        private static readonly string[] StampKeys = { "↑", "←", "↓", "→" };
+        // Arrow art rotation for each stamp key: up, left, down, right.
+        private static readonly float[] StampArrowAngles = { 0, -90, 180, 90 };
 
         private void UpdateStampGame(Keyboard keys)
         {
@@ -1532,6 +1540,7 @@ namespace BreadPrototype
         {
             foreach (Material material in materials.Values) Destroy(material);
             if (koreanFont != null) Destroy(koreanFont);
+            if (bakeDot != null) Destroy(bakeDot);
         }
     }
 }
