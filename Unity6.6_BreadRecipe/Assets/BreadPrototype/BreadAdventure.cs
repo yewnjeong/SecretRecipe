@@ -66,7 +66,7 @@ namespace BreadPrototype
         private static readonly string[] Roles = { "폭신한 반죽", "바삭한 별 장식", "버터 결", "딸기 필링" };
         private static readonly int[] BasicRecipes = { 0, 1, 3, 5 };
         private static readonly string[] FailedBreads = { "돌멩이 번", "꼬불 반죽", "보랏빛 빵" };
-        private const float MouseLookSensitivity = .18f;
+        private const float MouseLookSensitivity = .11f;
         private const string SaveKey = "BreadPrototype.Save.v1";
 
         [Serializable]
@@ -98,7 +98,7 @@ namespace BreadPrototype
         private bool practicing;
         private Transform BakeStation => practicing ? practiceBench : bench;
         private Vector3 cameraFocus, cameraOffset;
-        private float cameraYaw, cameraPitch = 42;
+        private float cameraYaw, cameraPitch = 18;
         private bool cameraReleased, cameraCursorLocked;
         private bool scolding;
         private Vector3[] patrol;
@@ -332,7 +332,7 @@ namespace BreadPrototype
         private void ApplyMouseLook(Vector2 delta)
         {
             cameraYaw = Mathf.Repeat(cameraYaw + delta.x * MouseLookSensitivity, 360);
-            cameraPitch = Mathf.Clamp(cameraPitch - delta.y * MouseLookSensitivity, 22, 78);
+            cameraPitch = Mathf.Clamp(cameraPitch - delta.y * MouseLookSensitivity, 10, 27);
         }
 
         private void SetCameraCursor(bool locked)
@@ -428,7 +428,7 @@ namespace BreadPrototype
             practicing = false;
             Array.Clear(shopVisits,0,shopVisits.Length);
             cameraYaw = 0;
-            cameraPitch = 42;
+            cameraPitch = 18;
             Enter(Room.Home,Arrival(Room.Home));
             BeginNaming(player, shop);
         }
