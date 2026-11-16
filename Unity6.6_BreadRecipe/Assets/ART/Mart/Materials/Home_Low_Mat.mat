@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!114 &-6426894047927152685
+--- !u!114 &-9138608790862580316
 MonoBehaviour:
   m_ObjectHideFlags: 11
   m_CorrespondingSourceObject: {fileID: 0}
@@ -42,11 +42,11 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 699109d567c8bcf4ab2803a98f8df9f0, type: 3}
+        m_Texture: {fileID: 2800000, guid: a74f9b500df3c8c418e6c074e8e644b6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
-        m_Texture: {fileID: 2800000, guid: 029b566ddcd4b7548b498747e6a20f6b, type: 3}
+        m_Texture: {fileID: 2800000, guid: 0367619b5f967a74e9f8f51afb156c0d, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailAlbedoMap:
@@ -66,15 +66,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 699109d567c8bcf4ab2803a98f8df9f0, type: 3}
+        m_Texture: {fileID: 2800000, guid: a74f9b500df3c8c418e6c074e8e644b6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
-        m_Texture: {fileID: 2800000, guid: 22f4a25839c41e745ae6e9aea3bb02e4, type: 3}
+        m_Texture: {fileID: 2800000, guid: c1cfd1957dc7c0b4d8d638fe310969e5, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _OcclusionMap:
-        m_Texture: {fileID: 2800000, guid: 22f4a25839c41e745ae6e9aea3bb02e4, type: 3}
+        m_Texture: {fileID: 2800000, guid: c1cfd1957dc7c0b4d8d638fe310969e5, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _ParallaxMap:
