@@ -98,6 +98,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -262028955320461026, guid: ac3db89b36349e64db31d2664524ebd3, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8d0f1c68b37881b49ae490a8ab96e3c1, type: 2}
     - target: {fileID: 919132149155446097, guid: ac3db89b36349e64db31d2664524ebd3, type: 3}
       propertyPath: m_Name
       value: Home

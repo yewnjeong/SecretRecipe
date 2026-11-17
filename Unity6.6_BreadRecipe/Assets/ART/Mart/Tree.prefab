@@ -98,10 +98,26 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -5973273569417916134, guid: 17a3bb7f9ba7d6c4b9117212bfc9911f, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8d0f1c68b37881b49ae490a8ab96e3c1, type: 2}
     - target: {fileID: 919132149155446097, guid: 17a3bb7f9ba7d6c4b9117212bfc9911f, type: 3}
       propertyPath: m_Name
       value: Tree
       objectReference: {fileID: 0}
+    - target: {fileID: 2639989565718002810, guid: 17a3bb7f9ba7d6c4b9117212bfc9911f, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8d0f1c68b37881b49ae490a8ab96e3c1, type: 2}
+    - target: {fileID: 7390517536369043701, guid: 17a3bb7f9ba7d6c4b9117212bfc9911f, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8d0f1c68b37881b49ae490a8ab96e3c1, type: 2}
+    - target: {fileID: 9091932971405977225, guid: 17a3bb7f9ba7d6c4b9117212bfc9911f, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 8d0f1c68b37881b49ae490a8ab96e3c1, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
