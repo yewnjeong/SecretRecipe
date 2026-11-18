@@ -328,10 +328,46 @@ namespace BreadPrototype
             return box;
         }
 
+        [Serializable]
+        private sealed class CharacterModel
+        {
+            public string name;
+            public GameObject prefab;
+        }
+
+        // Matched against the end of a creature's label, so "순찰 직원 · 따끔이" finds "따끔이".
+        [SerializeField] private CharacterModel[] characterModels;
+        // Indexed like PetKinds.
+        [SerializeField] private GameObject[] petModels;
+        private const float CharacterModelScale = 1.7f, PetModelScale = 1.5f;
+
+        private GameObject CharacterModelFor(string label)
+        {
+            if (characterModels == null) return null;
+            foreach (CharacterModel model in characterModels)
+                if (model.prefab != null && !string.IsNullOrEmpty(model.name) && label.EndsWith(model.name))
+                    return model.prefab;
+            return null;
+        }
+
+        private static bool AttachModel(Transform root, GameObject prefab, float scale)
+        {
+            if (prefab == null) return false;
+            Transform model = Instantiate(prefab, root, false).transform;
+            model.name = prefab.name;
+            model.localScale = Vector3.one * scale;
+            return true;
+        }
+
         private Transform Creature(string label, Color fur, Color scarf, Transform parent)
         {
             var root = new GameObject(label).transform;
             root.SetParent(parent, false);
+            if (AttachModel(root, CharacterModelFor(label), CharacterModelScale))
+            {
+                AddCreatureBody(root);
+                return root;
+            }
             Primitive(PrimitiveType.Sphere, "몸", new(0,.41f,0), new(.61f,.78f,.54f), fur, root);
             Primitive(PrimitiveType.Sphere, "머리", new(0,.94f,.06f), new(.72f,.65f,.63f), fur, root);
             Primitive(PrimitiveType.Sphere, "스카프", new(0,.68f,.09f), new(.58f,.16f,.59f), scarf, root);
@@ -401,6 +437,11 @@ namespace BreadPrototype
         {
             var root = new GameObject(label).transform;
             root.SetParent(parent, false);
+            if (AttachModel(root, petModels != null && kind < petModels.Length ? petModels[kind] : null, PetModelScale))
+            {
+                AddBody(root, new(0,.68f,0), 1.4f, .55f);
+                return root;
+            }
             Color body = kind == 0 ? C("#C7DE9A") : C("#F3E3C4"), leaf = C("#7FAE5E");
             Primitive(PrimitiveType.Sphere, "몸", new(0,.62f,0), new(1.05f,1.1f,1), body, root);
             foreach (int side in new[] { -1, 1 })
@@ -1269,7 +1310,8 @@ namespace BreadPrototype
             Transform body = animal ? PlantFriend(name,index,roomProps) : Creature(name,Accents[index+1],Cream,roomProps);
             body.position = route[0];
             if (animal) body.localScale = Vector3.one*.36f;
-            else
+            // Only the primitive stand-in needs ears swapped for hair; a real model already looks the part.
+            else if (body.Find("몸") != null)
             {
                 foreach (Transform part in body)
                     if (part.name is "귀" or "꼬리") part.gameObject.SetActive(false);
