@@ -21,7 +21,11 @@ namespace BreadPrototype
         private readonly List<Rect> obstacles = new();
         private readonly List<Renderer> rearCameraWalls = new();
         private readonly List<Renderer> frontCameraWalls = new();
-        private Renderer leftCameraWall, rightCameraWall, cameraCeiling;
+        private readonly List<Renderer> leftCameraWalls = new();
+        private readonly List<Renderer> rightCameraWalls = new();
+        private readonly List<Renderer> ceilingRenderers = new();
+        private float? ceilingHeight;
+        private RoomSpot[] roomSpots = Array.Empty<RoomSpot>();
         private readonly List<Spot> spots = new();
         private readonly Dictionary<Color, Material> materials = new();
         private Shader worldShader;
@@ -29,13 +33,21 @@ namespace BreadPrototype
         private CapsuleCollider[] bodies = Array.Empty<CapsuleCollider>();
         // Inner wall faces of the current interior, relative to its origin (x/z).
         private Vector2 roomMin = new(-6.77f, -5.34f), roomMax = new(6.77f, 5.34f);
+        // Walkable village rectangle (x/z), taken from the grass ground when the scene has one.
+        private Vector2 villageMin = new(-20, -18), villageMax = new(30, 17);
         private const float HeroRadius = .27f;
+        // Scene colliders block from just above the feet; walk surfaces (bridges, stairs) can be stepped onto up to StepHeight.
+        private const float StepHeight = .75f, LowClearance = .12f, BodyTop = 1.5f, DoorOpenSeconds = .45f;
+        private readonly Collider[] overlapHits = new Collider[32];
+        private readonly RaycastHit[] groundHits = new RaycastHit[16];
+        private VillageSpot[] villageSpots = Array.Empty<VillageSpot>();
+        private readonly Dictionary<Transform, Vector3> sceneHomes = new();
         private float guestWarningUntil;
         private Transform roomProps;
         private Transform homePlanter;
         private readonly Dictionary<Transform, Vector3> bakerHomes = new();
         private readonly int[] shopVisits = new int[ShopNames.Length];
-        private static readonly string[] Errands = { "광장 서쪽 골목의 장바구니", "카페 뒤뜰의 리본", "마을 동쪽 길의 반짝 씨앗" };
+        private static readonly string[] Errands = { "광장 서쪽 골목의 진저브레드 쿠키", "카페 뒤뜰의 리본", "마을 동쪽 길의 도토리" };
         private static readonly Vector3[] ErrandLocations = { new(-15,0,4), new(-8,0,14), new(27,0,9) };
         private static readonly Vector3[] PlazaErrandLocations = { new(-17.8f,0,4.8f), new(-14.6f,0,-7.2f), new(27,0,9) };
         private static readonly Vector3[] HiddenPassages = { new(13.3f,0,2.3f), new(4.8f,0,10.85f) };
@@ -119,6 +131,7 @@ namespace BreadPrototype
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = C("#B6A9AD");
             if (Application.isPlaying) PrepareLayouts();
+            if (HasLayout) villageSpots = layouts[(int)Room.Village].root.GetComponentsInChildren<VillageSpot>(true);
             if (view != null && hero != null) return;
             view = new GameObject("Bread camera").AddComponent<Camera>();
             view.transform.SetParent(transform);
@@ -142,13 +155,7 @@ namespace BreadPrototype
             if (roomProps != null) Destroy(roomProps.gameObject);
             if (area != null)
             {
-                foreach (Renderer wall in rearCameraWalls)
-                    if (wall != null) wall.forceRenderingOff = false;
-                foreach (Renderer wall in frontCameraWalls)
-                    if (wall != null) wall.forceRenderingOff = false;
-                if (leftCameraWall != null) leftCameraWall.forceRenderingOff = false;
-                if (rightCameraWall != null) rightCameraWall.forceRenderingOff = false;
-                if (cameraCeiling != null) cameraCeiling.forceRenderingOff = false;
+                UpdateCameraWalls(Vector3.zero, false);
                 ClearResultModel();
                 area.gameObject.SetActive(false);
                 if (!HasLayout) Destroy(area.gameObject);
@@ -164,6 +171,7 @@ namespace BreadPrototype
                 area.SetParent(transform);
             }
             room = destination;
+            roomSpots = room == Room.Village ? Array.Empty<RoomSpot>() : area.GetComponentsInChildren<RoomSpot>(true);
             UpdateRoomBounds();
             roomProps = new GameObject("플레이 소품").transform;
             roomProps.SetParent(area,false);
@@ -189,34 +197,40 @@ namespace BreadPrototype
             if (HasLayout) BindLayout(layouts[(int)room]);
             else if (room == Room.Village) { BuildVillage(); ExtendVillage(null); }
             else { BuildInterior(); ResizeInterior(area, (int)room); }
+            Physics.SyncTransforms();
+            hero.position = new Vector3(arrival.x, GroundHeight(arrival, arrival.y), arrival.z);
             if (room == Room.Village)
             {
-                if (villagePlazaLayout && Blocked(hero.position, .35f))
+                if (villagePlazaLayout && HeroBlocked(hero.position))
                 {
                     hero.position = FrontDoor(0) + FrontDoorOutward(0) * 1.65f;
                     cameraFocus = hero.position;
                 }
                 SpawnErrandFind();
+                SpawnFallenChairs();
                 SpawnHiddenEntrance();
                 SpawnCompanion();
                 PopulateVillage();
             }
-            else if (OnMission) SetupInfiltration();
-            else if (Infiltration && guard != null)
+            else
             {
-                guard.position = area.TransformPoint(new Vector3(1.6f,0,-1.25f));
-                spots.Add(new Spot(guard.position, guard.name + " · 이야기",
-                    () => Show(guard.name + ": 어서 와! 오늘은 편하게 둘러봐."), 0,guard));
+                ShowMissionProps();
+                if (OnMission) SetupInfiltration();
+                else if (Infiltration && guard != null)
+                {
+                    // Off-mission visits find the owner standing where they were placed in the scene.
+                    if (sceneHomes.TryGetValue(guard, out Vector3 post)) guard.position = post;
+                    spots.Add(new Spot(guard.position, guard.name + " · 이야기",
+                        () => Show(guard.name + ": 어서 와! 오늘은 편하게 둘러봐."), 0,guard));
+                }
             }
-            if (room == Room.Home && HasLayout)
+            if (room == Room.Home && HasLayout && area.Find("도감 받침") is Transform stand)
             {
-                Transform stand = area.Find("도감 받침");
                 practiceBench = stand;
-                Transform oldBook = stand != null ? stand.Find("레시피 도감") : null;
+                Transform oldBook = stand.Find("레시피 도감");
                 if (oldBook != null) oldBook.gameObject.SetActive(false);
-                if (stand != null)
-                    TrackRoomProp(Primitive(PrimitiveType.Cylinder, "연습 반죽 그릇", stand.localPosition + Vector3.up * .48f,
-                        new(.58f,.03f,.47f), Cream));
+                TrackRoomProp(Primitive(PrimitiveType.Cylinder, "연습 반죽 그릇", stand.localPosition + Vector3.up * .48f,
+                    new(.58f,.03f,.47f), Cream));
             }
             ApplyScarf();
             if (room == Room.Home)
@@ -224,26 +238,7 @@ namespace BreadPrototype
                 BuildHomeStorage();
                 ApplyHomeDecoration();
             }
-            rearCameraWalls.Clear();
-            frontCameraWalls.Clear();
-            leftCameraWall = rightCameraWall = cameraCeiling = null;
-            if (room != Room.Village)
-            {
-                foreach (Transform prop in area)
-                {
-                    if (prop.name is "뒷벽" or "벽 띠" or "창문")
-                    {
-                        if (prop.TryGetComponent(out Renderer wall)) rearCameraWalls.Add(wall);
-                    }
-                    else if (prop.name == "왼쪽 벽") leftCameraWall = prop.GetComponent<Renderer>();
-                    else if (prop.name == "오른쪽 벽") rightCameraWall = prop.GetComponent<Renderer>();
-                    else if (prop.name == "천장") cameraCeiling = prop.GetComponent<Renderer>();
-                    else if (prop.name is "앞벽" or "출입문" or "문손잡이")
-                    {
-                        if (prop.TryGetComponent(out Renderer wall)) frontCameraWalls.Add(wall);
-                    }
-                }
-            }
+            CollectCameraWalls();
             CollectBodies();
             if (save) Save();
         }
@@ -251,8 +246,13 @@ namespace BreadPrototype
         // Interiors can be resized in the scene, so the walkable area comes from the walls themselves.
         private void UpdateRoomBounds()
         {
-            Renderer left = area.Find("왼쪽 벽")?.GetComponent<Renderer>(), right = area.Find("오른쪽 벽")?.GetComponent<Renderer>();
-            Renderer back = area.Find("뒷벽")?.GetComponent<Renderer>(), front = area.Find("앞벽")?.GetComponent<Renderer>();
+            Renderer left = PartRenderer("왼쪽 벽"), right = PartRenderer("오른쪽 벽");
+            Renderer back = PartRenderer("뒷벽"), front = PartRenderer("앞벽");
+            if (room == Room.Village && area.Find("초원")?.GetComponent<Renderer>() is Renderer ground)
+            {
+                villageMin = new Vector2(ground.bounds.min.x + .6f, ground.bounds.min.z + .6f);
+                villageMax = new Vector2(ground.bounds.max.x - .6f, ground.bounds.max.z - .6f);
+            }
             if (room == Room.Village || left == null || right == null || back == null || front == null) return;
             Vector3 origin = area.position;
             roomMin = new Vector2(left.bounds.max.x - origin.x, front.bounds.max.z - origin.z);
@@ -266,27 +266,81 @@ namespace BreadPrototype
             return new Vector3(x / scale.x, 0, z / scale.z);
         }
 
+        // Walls may sit directly under the room or inside a group (e.g. "WF"), with the mesh on a child.
+        private Transform FindPart(string label) => FindIn(area, label);
+
+        private Renderer PartRenderer(string label) => FindPart(label)?.GetComponentInChildren<Renderer>();
+
+        private static readonly string[] ShellParts = { "뒷벽", "앞벽", "왼쪽 벽", "오른쪽 벽", "천장" };
+
+        // Gathers what hides when the baking/ending camera looks in from outside a wall:
+        // each wall plus the windows and doors mounted on it, and the ceiling.
+        private void CollectCameraWalls()
+        {
+            rearCameraWalls.Clear();
+            frontCameraWalls.Clear();
+            leftCameraWalls.Clear();
+            rightCameraWalls.Clear();
+            ceilingRenderers.Clear();
+            ceilingHeight = null;
+            if (room == Room.Village) return;
+            List<Renderer>[] groups = { rearCameraWalls, frontCameraWalls, leftCameraWalls, rightCameraWalls, ceilingRenderers };
+            var shells = new Transform[ShellParts.Length];
+            for (int i = 0; i < ShellParts.Length; i++)
+            {
+                shells[i] = FindPart(ShellParts[i]);
+                if (shells[i] != null) groups[i].AddRange(shells[i].GetComponentsInChildren<Renderer>());
+            }
+            if (ceilingRenderers.Count > 0) ceilingHeight = ceilingRenderers[0].bounds.min.y;
+            foreach (Transform prop in area)
+            {
+                if (prop.name is "벽 띠" or "창문" && prop.TryGetComponent(out Renderer rear)) rearCameraWalls.Add(rear);
+                if (prop.name is "출입문" or "문손잡이" && prop.TryGetComponent(out Renderer front)) frontCameraWalls.Add(front);
+            }
+            Transform shell = shells[0] != null ? shells[0].parent : null;
+            if (shell == null || shell == area) return;
+            foreach (Transform piece in shell)
+            {
+                if (Array.IndexOf(shells, piece) >= 0 || piece.name == "바닥") continue;
+                foreach (Renderer renderer in piece.GetComponentsInChildren<Renderer>())
+                {
+                    int nearest = -1;
+                    float best = .6f * .6f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        if (shells[i] == null || shells[i].GetComponentInChildren<Renderer>() is not Renderer wall) continue;
+                        float distance = wall.bounds.SqrDistance(renderer.bounds.center);
+                        if (distance >= best) continue;
+                        best = distance;
+                        nearest = i;
+                    }
+                    if (nearest >= 0) groups[nearest].Add(renderer);
+                }
+            }
+        }
+
         private void UpdateCameraWalls(Vector3 cameraPosition, bool cutaway)
         {
             foreach (Renderer wall in rearCameraWalls)
                 if (wall != null) wall.forceRenderingOff = cutaway && cameraPosition.z >= wall.bounds.min.z - .15f;
             foreach (Renderer wall in frontCameraWalls)
                 if (wall != null) wall.forceRenderingOff = cutaway && cameraPosition.z <= wall.bounds.max.z + .15f;
-            if (leftCameraWall != null)
-                leftCameraWall.forceRenderingOff = cutaway && cameraPosition.x <= leftCameraWall.bounds.max.x + .15f;
-            if (rightCameraWall != null)
-                rightCameraWall.forceRenderingOff = cutaway && cameraPosition.x >= rightCameraWall.bounds.min.x - .15f;
-            if (cameraCeiling != null) cameraCeiling.forceRenderingOff = cutaway;
+            foreach (Renderer wall in leftCameraWalls)
+                if (wall != null) wall.forceRenderingOff = cutaway && cameraPosition.x <= wall.bounds.max.x + .15f;
+            foreach (Renderer wall in rightCameraWalls)
+                if (wall != null) wall.forceRenderingOff = cutaway && cameraPosition.x >= wall.bounds.min.x - .15f;
+            foreach (Renderer ceiling in ceilingRenderers)
+                if (ceiling != null) ceiling.forceRenderingOff = cutaway;
         }
 
         private Vector3 ConstrainIndoorCamera(Vector3 focus, Vector3 offset)
         {
-            if (cameraCeiling == null) return offset;
+            if (ceilingHeight is not float ceiling) return offset;
             const float padding = .22f;
             Vector3 origin = area.position;
             float limit = 1;
             limit = Mathf.Min(limit, CameraWallFraction(focus.x, offset.x, origin.x + roomMin.x + padding, origin.x + roomMax.x - padding));
-            limit = Mathf.Min(limit, CameraWallFraction(focus.y, offset.y, origin.y + padding, cameraCeiling.bounds.min.y - padding));
+            limit = Mathf.Min(limit, CameraWallFraction(focus.y, offset.y, origin.y + padding, ceiling - padding));
             limit = Mathf.Min(limit, CameraWallFraction(focus.z, offset.z, origin.z + roomMin.y + padding, origin.z + roomMax.y - padding));
             return offset * Mathf.Clamp(limit, .08f, 1);
         }
@@ -387,10 +441,16 @@ namespace BreadPrototype
 
         private static void AddBody(Transform body, Vector3 center, float height, float radius)
         {
-            if (!body.TryGetComponent(out CapsuleCollider capsule)) capsule = body.gameObject.AddComponent<CapsuleCollider>();
-            capsule.center = center;
-            capsule.height = height;
-            capsule.radius = radius;
+            // A capsule already set up on the character in the scene keeps its size.
+            if (!body.TryGetComponent(out CapsuleCollider capsule))
+            {
+                capsule = body.gameObject.AddComponent<CapsuleCollider>();
+                capsule.center = center;
+                capsule.height = height;
+                capsule.radius = radius;
+            }
+            // Character capsules are triggers so scene-collider checks skip them; BodyBlocks handles characters.
+            capsule.isTrigger = true;
         }
 
         // Every character root carries a capsule, and the player may not walk through any of them, pets included.
@@ -398,7 +458,20 @@ namespace BreadPrototype
         {
             foreach (Transform part in area.GetComponentsInChildren<Transform>(true))
                 if (part.Find("몸") != null && part.Find("머리") != null) AddCreatureBody(part);
-            bodies = area.GetComponentsInChildren<CapsuleCollider>(true);
+            bodies = Array.FindAll(area.GetComponentsInChildren<CapsuleCollider>(true), body => body.isTrigger);
+        }
+
+        // Characters that walk around shouldn't bump into their own model's colliders. Capsules set up on the model
+        // become triggers instead, so they still stop the player through BodyBlocks at the size given in the scene.
+        private static void MakeMover(Transform body)
+        {
+            if (body == null) return;
+            foreach (Collider part in body.GetComponentsInChildren<Collider>(true))
+            {
+                if (part.isTrigger) continue;
+                if (part is CapsuleCollider) part.isTrigger = true;
+                else part.enabled = false;
+            }
         }
 
         private bool BodyBlocks(Vector3 from, Vector3 to)
@@ -423,13 +496,68 @@ namespace BreadPrototype
         private void MoveHero(Vector3 velocity)
         {
             Vector3 start = hero.position;
+            // Someone placed on top of a collider may always walk off it.
+            bool stuck = HeroBlocked(start);
             foreach (Vector3 attempt in new[] { velocity, new Vector3(velocity.x,0,0), new Vector3(0,0,velocity.z) })
             {
-                Vector3 next = Move(start, attempt, HeroRadius);
-                if (BodyBlocks(start, next)) continue;
+                if (attempt.sqrMagnitude < 1e-8f) continue;
+                Vector3 next = ClampToRoom(start + attempt);
+                float ground = GroundHeight(next, start.y);
+                if (ground > start.y + StepHeight) continue;
+                next.y = ground;
+                if ((!stuck && HeroBlocked(next)) || BodyBlocks(start, next)) continue;
                 hero.position = next;
                 return;
             }
+        }
+
+        private bool HeroBlocked(Vector3 feet) =>
+            BlockedByRects(feet, HeroRadius) || PhysicsBlocked(feet, HeroRadius, feet.y > area.position.y + .02f);
+
+        // Colliders placed in the scene block like walls. Walk surfaces only block above a step,
+        // and while standing on one, low colliders under it (river banks under a bridge) are stepped over.
+        private bool PhysicsBlocked(Vector3 feet, float radius, bool onSurface)
+        {
+            radius = Mathf.Max(radius, .05f);
+            return Overlaps(feet, radius, onSurface ? StepHeight : LowClearance, false) || Overlaps(feet, radius, StepHeight, true);
+        }
+
+        private bool Overlaps(Vector3 feet, float radius, float clearance, bool walkSurfaces)
+        {
+            Vector3 bottom = feet + Vector3.up * (clearance + radius);
+            Vector3 top = feet + Vector3.up * Mathf.Max(clearance + radius, BodyTop - radius);
+            int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, overlapHits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (IsWalkSurface(overlapHits[i]) == walkSurfaces) return true;
+            return false;
+        }
+
+        private static bool IsWalkSurface(Collider collider) => collider.GetComponentInParent<WalkSurface>() != null;
+
+        // The highest walk surface no more than a step above the feet, or the floor of the room.
+        private float GroundHeight(Vector3 point, float feetY)
+        {
+            float floor = area != null ? area.position.y : 0;
+            Vector3 origin = new(point.x, Mathf.Max(feetY, floor) + StepHeight + .05f, point.z);
+            int count = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, StepHeight + 12, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float ground = floor;
+            for (int i = 0; i < count; i++)
+                if (IsWalkSurface(groundHits[i].collider)) ground = Mathf.Max(ground, groundHits[i].point.y);
+            return ground;
+        }
+
+        private Vector3 ClampToRoom(Vector3 p)
+        {
+            if (room == Room.Village)
+            {
+                p.x = Mathf.Clamp(p.x, villageMin.x, villageMax.x);
+                p.z = Mathf.Clamp(p.z, villageMin.y, villageMax.y);
+                return p;
+            }
+            Vector3 origin = area.position;
+            p.x = Mathf.Clamp(p.x, origin.x + roomMin.x + .32f, origin.x + roomMax.x - .32f);
+            p.z = Mathf.Clamp(p.z, origin.z + roomMin.y + .24f, origin.z + roomMax.y - .26f);
+            return p;
         }
 
         // Plant friends: kind 0 is a leaf sprout, kind 1 wears a flower on its head.
@@ -606,8 +734,101 @@ namespace BreadPrototype
 
         private void TrackRoomProp(GameObject prop) => prop.transform.SetParent(roomProps,true);
 
-        private bool CanAdvanceErrand => progress.errand < 4 &&
-            (progress.errand == 0 || (progress.finds & (1 << (progress.errand - 1))) != 0);
+        // Board errands: 1-3 return a lost item, 4 stands the plaza's fallen chairs back up; 5 means all done.
+        private const int ChairErrand = 4, ErrandsDone = 5;
+
+        private bool CanAdvanceErrand => progress.errand < ErrandsDone &&
+            (progress.errand == 0 || (progress.errand == ChairErrand ? ChairsLeft == 0 : (progress.finds & (1 << (progress.errand - 1))) != 0));
+
+        private int ChairCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (VillageSpot spot in villageSpots)
+                    if (spot != null && spot.kind == VillageSpotKind.FallenChair && spot.movingPart != null) count++;
+                return count;
+            }
+        }
+
+        private int ChairsLeft
+        {
+            get
+            {
+                int left = 0;
+                foreach (VillageSpot spot in villageSpots)
+                    if (spot != null && spot.kind == VillageSpotKind.FallenChair && spot.movingPart != null &&
+                        (progress.chairsFixed & (1 << spot.index)) == 0) left++;
+                return left;
+            }
+        }
+
+        // Fallen chairs stay as placed until the clean-up errand; ones already stood up stay up.
+        private void SpawnFallenChairs()
+        {
+            foreach (VillageSpot spot in villageSpots)
+            {
+                if (spot == null || spot.kind != VillageSpotKind.FallenChair || spot.movingPart == null) continue;
+                Transform chair = spot.movingPart;
+                if (!fallenPoses.ContainsKey(chair)) fallenPoses[chair] = (chair.position, chair.rotation);
+                int bit = 1 << spot.index;
+                if ((progress.chairsFixed & bit) != 0)
+                {
+                    StandChair(spot, false);
+                    continue;
+                }
+                // Not stood up in this save (e.g. after restarting the story): lie back down as placed.
+                var (fallenPosition, fallenRotation) = fallenPoses[chair];
+                chair.SetPositionAndRotation(fallenPosition, fallenRotation);
+                if (progress.errand != ChairErrand) continue;
+                AddTemporarySpot(spot.transform.position,"의자 세우기",() =>
+                {
+                    progress.chairsFixed |= bit;
+                    StandChair(spot, true);
+                    Save();
+                    Notify(ChairsLeft == 0 ? "의자를 모두 세웠어요! 광장 게시판에 알려요." : $"의자를 세웠어요. 남은 의자 {ChairsLeft}개");
+                });
+            }
+        }
+
+        private readonly Dictionary<Transform, (Vector3 position, Quaternion rotation)> fallenPoses = new();
+
+        // Turns the chair so its upright axis points up again, keeping its facing, and sets it on the ground.
+        private void StandChair(VillageSpot spot, bool animate)
+        {
+            Transform chair = spot.movingPart;
+            if (!fallenPoses.ContainsKey(chair)) fallenPoses[chair] = (chair.position, chair.rotation);
+            var (fallenPosition, fallenRotation) = fallenPoses[chair];
+            Vector3 up = fallenRotation * spot.uprightAxis.normalized;
+            Quaternion upright = Quaternion.FromToRotation(up, Vector3.up) * fallenRotation;
+            chair.SetPositionAndRotation(fallenPosition, upright);
+            float lowest = float.MaxValue;
+            foreach (Renderer part in chair.GetComponentsInChildren<Renderer>()) lowest = Mathf.Min(lowest, part.bounds.min.y);
+            Vector3 standing = fallenPosition + Vector3.up * (area.position.y - (lowest < float.MaxValue ? lowest : area.position.y));
+            if (!animate)
+            {
+                chair.position = standing;
+                return;
+            }
+            chair.SetPositionAndRotation(fallenPosition, fallenRotation);
+            caughtUntil = Now + .55f;
+            StartCoroutine(StandUpMotion(chair, fallenPosition, fallenRotation, standing, upright));
+        }
+
+        // A small hop while the chair swings upright.
+        private static System.Collections.IEnumerator StandUpMotion(Transform chair, Vector3 fromPosition, Quaternion fromRotation, Vector3 toPosition, Quaternion toRotation)
+        {
+            const float seconds = .5f;
+            for (float t = 0; t < seconds; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0, 1, t / seconds);
+                chair.SetPositionAndRotation(Vector3.Lerp(fromPosition, toPosition, k) + Vector3.up * Mathf.Sin(k * Mathf.PI) * .35f,
+                    Quaternion.Slerp(fromRotation, toRotation, k));
+                yield return null;
+            }
+            chair.SetPositionAndRotation(toPosition, toRotation);
+            Physics.SyncTransforms();
+        }
 
         private int Coins => Mathf.Max(0, 6 + progress.quest*2 + Mathf.Max(0,progress.errand-1)*6 + progress.dailyCoins
             + progress.goodwill/3 - progress.coinsSpent);
@@ -650,8 +871,59 @@ namespace BreadPrototype
             }
         }
 
+        private RoomSpot RoomSpotHere(RoomSpotKind kind)
+        {
+            foreach (RoomSpot spot in roomSpots)
+                if (spot != null && spot.kind == kind) return spot;
+            return null;
+        }
+
+        private RoomSpot RoomSpotIn(Room target, RoomSpotKind kind)
+        {
+            if (!HasLayout) return null;
+            foreach (RoomSpot spot in layouts[(int)target].root.GetComponentsInChildren<RoomSpot>(true))
+                if (spot.kind == kind) return spot;
+            return null;
+        }
+
+        // Where a break-in starts and where a caught thief is sent back to: the scene's vent spot,
+        // else the old fixed spot by the side wall.
+        private Vector3 VentPoint(Room target)
+        {
+            if (RoomSpotIn(target, RoomSpotKind.Vent) is RoomSpot vent) return vent.transform.position;
+            Vector3 local = new(target == Room.Baguette ? 5.9f : -5.9f,0,-2.2f);
+            return HasLayout ? layouts[(int)target].root.TransformPoint(local) : Vector3.Scale(local, InteriorScales[(int)target]);
+        }
+
+        // 비밀정원 is entered through the tower window, 그믐화덕 through the vent behind the bookshelf.
+        private string SneakWay => room == Room.Dessert ? "창문" : "책장";
+
+        // Break-in props placed in the scene only appear while sneaking in.
+        private void ShowMissionProps()
+        {
+            foreach (RoomSpot spot in roomSpots)
+            {
+                if (spot == null) continue;
+                // The vent spot stays: the inside window/bookshelf may sit under it.
+                bool visible = spot.kind switch
+                {
+                    RoomSpotKind.Vent => true,
+                    RoomSpotKind.Patrol => OnMission,
+                    RoomSpotKind.TrashBin => OnMission && !progress.evidenceDisposed,
+                    RoomSpotKind.SampleTray => OnMission && !progress.sampleStolen,
+                    _ => spot.gameObject.activeSelf
+                };
+                spot.gameObject.SetActive(visible);
+            }
+        }
+
         private void BuildHomeStorage()
         {
+            if (RoomSpotHere(RoomSpotKind.Storage) is RoomSpot storage)
+            {
+                spots.Add(new Spot(storage.transform.position,"꾸미기 수납장",() => mode = ScreenMode.Storage,0));
+                return;
+            }
             Vector3 location = RoomLocal(roomMin.x + .55f, .25f);
             var cabinet = Box("꾸미기 수납장",location+Vector3.up*.62f,new(.85f,1.24f,1.27f),Wood);
             TrackRoomProp(cabinet);
@@ -672,6 +944,7 @@ namespace BreadPrototype
         private void ApplyHomeDecoration()
         {
             bool visible = OwnsPlanter && progress.planterPlaced;
+            if (homePlanter == null) homePlanter = RoomSpotHere(RoomSpotKind.Planter)?.transform;
             if (homePlanter == null && visible)
             {
                 homePlanter = new GameObject("구매한 꽃화분").transform;
@@ -683,17 +956,94 @@ namespace BreadPrototype
             if (homePlanter != null) homePlanter.gameObject.SetActive(visible);
         }
 
+        private VillageSpot SceneSpot(VillageSpotKind kind, int index)
+        {
+            foreach (VillageSpot spot in villageSpots)
+                if (spot != null && spot.kind == kind && spot.index == index) return spot;
+            return null;
+        }
+
+        private VillageSpot SecretEntrance(Room destination) =>
+            SceneSpot(VillageSpotKind.SecretEntrance, destination == Room.Dessert ? 1 : 0);
+
         private Vector3 PassageOutside(Room destination)
         {
+            if (SecretEntrance(destination) is VillageSpot entrance) return entrance.ExitPosition;
             int index = destination == Room.Dessert ? 1 : 0;
             int shop = (int)destination - 1;
             return BackDoor(shop) + HiddenPassages[index] - (Shops[shop] + Vector3.forward * 2.5f);
+        }
+
+        private StoreDoor DoorFor(int shop)
+        {
+            Transform point = DoorAnchor(shop, Interaction.FrontDoor);
+            return point != null && point.parent != null ? point.parent.GetComponentInChildren<StoreDoor>() : null;
+        }
+
+        // Pressing E at a shop swings its door open, then steps inside.
+        private void EnterThroughDoor(int shop)
+        {
+            StoreDoor door = DoorFor(shop);
+            if (door == null) { Visit(shop, false); return; }
+            door.Open(FrontDoor(shop));
+            caughtUntil = Now + DoorOpenSeconds;
+            StartCoroutine(AfterSeconds(DoorOpenSeconds, () =>
+            {
+                door.Close();
+                Visit(shop, false);
+            }));
+        }
+
+        private static System.Collections.IEnumerator AfterSeconds(float seconds, Action action)
+        {
+            yield return new WaitForSecondsRealtime(seconds);
+            action();
+        }
+
+        // 그믐화덕's bookshelf slides aside; 비밀정원 is entered through the tower window at the top of the stairs.
+        private void SneakIn(VillageSpot entrance, Room destination)
+        {
+            entrance.Open();
+            Vector3 facing = Flat(entrance.transform.forward);
+            if (facing.sqrMagnitude > .01f) hero.rotation = Quaternion.LookRotation(facing);
+            float wait = entrance.HasMotion ? entrance.openSeconds + .15f : .35f;
+            caughtUntil = Now + wait;
+            StartCoroutine(AfterSeconds(wait, () =>
+            {
+                entrance.Close();
+                progress.publicVisit = false;
+                Enter(destination,VentPoint(destination));
+                // The inside half of the entrance closes behind the player too.
+                if (InsidePassage() is VillageSpot inside)
+                {
+                    inside.SnapOpen();
+                    inside.Close();
+                }
+            }));
+        }
+
+        private VillageSpot InsidePassage() => RoomSpotHere(RoomSpotKind.Vent)?.passage;
+
+        // Leaving a break-in the way the player came: the inside door opens first.
+        private void SneakOut()
+        {
+            if (InsidePassage() is not VillageSpot inside || !inside.HasMotion) { Exit(true); return; }
+            inside.Open();
+            float wait = inside.openSeconds + .15f;
+            caughtUntil = Now + wait;
+            StartCoroutine(AfterSeconds(wait, () => Exit(true)));
         }
 
         private void SpawnHiddenEntrance()
         {
             if (Finished || Current.Kitchen is not (Room.Baguette or Room.Dessert)) return;
             Room destination = Current.Kitchen;
+            if (SecretEntrance(destination) is VillageSpot entrance)
+            {
+                string label = destination == Room.Baguette ? "책장 밀어 열기" : "창문으로 몰래 들어가기";
+                spots.Add(new Spot(entrance.transform.position,label,() => SneakIn(entrance,destination),0));
+                return;
+            }
             Vector3 position = PassageOutside(destination);
             float side = destination == Room.Baguette ? 1 : -1;
             TrackRoomProp(Box("벽 아래 환기구",position + new Vector3(-side*.48f,.43f,0),
@@ -702,36 +1052,55 @@ namespace BreadPrototype
                 new(.52f,.58f,.56f),C("#CEAB79")));
             spots.Add(new Spot(position,"좁은 틈으로 들어가기",() =>
             {
-                Vector3 inside = new(side*5.9f,0,-2.2f);
-                Vector3 scale = HasLayout ? layouts[(int)destination].root.lossyScale : InteriorScales[(int)destination];
                 progress.publicVisit = false;
-                Enter(destination,Vector3.Scale(inside,scale));
+                Enter(destination,VentPoint(destination));
             },0));
         }
 
+        // Vent, bin, sample tray and the second guard come from RoomSpots when the room has them.
         private void SetupInfiltration()
         {
             scolding = false;
             Vector3 exit = new(room == Room.Baguette ? 5.9f : -5.9f,0,-2.2f);
-            TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
-            spots.Add(new Spot(Entrance,"환기구로 빠져나가기",() => Exit(true),0));
+            if (RoomSpotHere(RoomSpotKind.Vent) == null)
+                TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
+            spots.Add(new Spot(Entrance,SneakWay + "로 빠져나가기",SneakOut,0));
             if (!progress.evidenceDisposed)
             {
-                Vector3 bin = room == Room.Baguette ? new(-5.6f,0,2.12f) : new(5.6f,0,.9f);
-                TrackRoomProp(Primitive(PrimitiveType.Cylinder,"휴지통",bin + Vector3.up*.38f,new(.55f,.38f,.55f),C("#777869")));
+                Vector3 bin;
+                Transform lid = null;
+                if (RoomSpotHere(RoomSpotKind.TrashBin) is RoomSpot sceneBin) { bin = sceneBin.transform.position; lid = sceneBin.movingPart; }
+                else
+                {
+                    Vector3 local = room == Room.Baguette ? new(-5.6f,0,2.12f) : new(5.6f,0,.9f);
+                    TrackRoomProp(Primitive(PrimitiveType.Cylinder,"휴지통",local + Vector3.up*.38f,new(.55f,.38f,.55f),C("#777869")));
+                    bin = area.TransformPoint(local);
+                }
                 AddStealthTask(bin,"휴지통",() => ClueCount() == RequiredClues,
                     "버릴 게 아직 없어요.",() =>
                     {
                         progress.evidenceDisposed = true;
                         Notify("주머니 속 쪽지를 몰래 버렸어요.");
-                    });
+                    }, () => WobbleLid(lid));
             }
             if (!progress.sampleStolen)
             {
-                Vector3 tray = room == Room.Baguette ? new(1.9f,0,3.3f) : new(-5.55f,0,2.35f);
-                TrackRoomProp(Box("시식용 빵 받침",tray+Vector3.up*.43f,new(.69f,.85f,.65f),Wood));
-                GameObject sample = Primitive(PrimitiveType.Sphere,"시식용 빵",tray+Vector3.up*.96f,new(.53f,.25f,.38f),Gold);
-                TrackRoomProp(sample);
+                Vector3 tray;
+                GameObject sample;
+                if (RoomSpotHere(RoomSpotKind.SampleTray) is RoomSpot sceneTray)
+                {
+                    tray = sceneTray.transform.position;
+                    sample = FindIn(sceneTray.transform, "시식용 빵")?.gameObject ?? sceneTray.gameObject;
+                    sample.SetActive(true);
+                }
+                else
+                {
+                    Vector3 local = room == Room.Baguette ? new(1.9f,0,3.3f) : new(-5.55f,0,2.35f);
+                    TrackRoomProp(Box("시식용 빵 받침",local+Vector3.up*.43f,new(.69f,.85f,.65f),Wood));
+                    sample = Primitive(PrimitiveType.Sphere,"시식용 빵",local+Vector3.up*.96f,new(.53f,.25f,.38f),Gold);
+                    TrackRoomProp(sample);
+                    tray = area.TransformPoint(local);
+                }
                 AddStealthTask(tray,"시식용 빵 훔치기",() => true,"",() =>
                     {
                         progress.sampleStolen = true;
@@ -742,6 +1111,21 @@ namespace BreadPrototype
                     });
             }
             if (room == Room.Baguette) return;
+            if (RoomSpotHere(RoomSpotKind.Patrol) is RoomSpot patroller && patroller.route != null && patroller.route.Length >= 2)
+            {
+                var points = new List<Vector3>();
+                foreach (Transform point in patroller.route)
+                    if (point != null) points.Add(Flat(point.position));
+                if (points.Count >= 2)
+                {
+                    watches[1].Body = patroller.transform;
+                    watches[1].Route = points.ToArray();
+                    AddCreatureBody(patroller.transform);
+                    MakeMover(patroller.transform);
+                    ResetWatch(watches[1],1);
+                    return;
+                }
+            }
             Vector3[] route =
             {
                 new(5.65f,0,-3.65f), new(5.65f,0,.5f), new(2.05f,0,.5f), new(2.05f,0,-3.65f)
@@ -750,20 +1134,51 @@ namespace BreadPrototype
             watches[1].Body = Creature("순찰 직원 · 따끔이",
                 Accents[(int)room-1],C("#C9A5A6"),roomProps);
             watches[1].Route = route;
+            MakeMover(watches[1].Body);
             ResetWatch(watches[1],1);
         }
 
-        private void AddStealthTask(Vector3 position, string label, Func<bool> ready, string hint, Action complete)
+        private static Transform FindIn(Transform root, string label)
+        {
+            foreach (Transform part in root.GetComponentsInChildren<Transform>(true))
+                if (part.name == label) return part;
+            return null;
+        }
+
+        private void AddStealthTask(Vector3 position, string label, Func<bool> ready, string hint, Action complete, Action pressed = null)
         {
             Spot spot = null;
-            spot = new Spot(area.TransformPoint(position),label,() =>
+            spot = new Spot(position,label,() =>
             {
+                pressed?.Invoke();
                 if (!ready()) { Notify(hint); return; }
                 spots.Remove(spot);
                 complete();
                 Save();
             },0);
             spots.Add(spot);
+        }
+
+        private Coroutine lidWobble;
+
+        private void WobbleLid(Transform lid)
+        {
+            if (lid == null) return;
+            if (lidWobble != null) StopCoroutine(lidWobble);
+            lidWobble = StartCoroutine(LidWobbleMotion(lid, Quaternion.identity));
+        }
+
+        // A swing lid rocks back and forth around its hinge and settles.
+        private static System.Collections.IEnumerator LidWobbleMotion(Transform lid, Quaternion rest)
+        {
+            const float seconds = 1.1f, swing = 22f, swingsPerSecond = 2.6f;
+            for (float t = 0; t < seconds && lid != null; t += Time.deltaTime)
+            {
+                float angle = swing * Mathf.Exp(-t * 3.2f) * Mathf.Sin(t * swingsPerSecond * Mathf.PI * 2);
+                lid.localRotation = rest * Quaternion.AngleAxis(angle, Vector3.right);
+                yield return null;
+            }
+            if (lid != null) lid.localRotation = rest;
         }
 
         private void AddTemporarySpot(Vector3 position, string label, Action action)
@@ -775,8 +1190,23 @@ namespace BreadPrototype
 
         private void SpawnErrandFind()
         {
+            // Lost items placed in the scene stay hidden until their errand comes up.
+            foreach (VillageSpot spot in villageSpots)
+                if (spot != null && spot.kind == VillageSpotKind.LostItem) spot.gameObject.SetActive(false);
             int index = progress.errand - 1;
             if (index < 0 || index >= Errands.Length || (progress.finds & (1 << index)) != 0) return;
+            if (SceneSpot(VillageSpotKind.LostItem, index) is VillageSpot lost)
+            {
+                lost.gameObject.SetActive(true);
+                AddTemporarySpot(lost.transform.position,"분실물 줍기",() =>
+                {
+                    progress.finds |= 1 << index;
+                    lost.gameObject.SetActive(false);
+                    Save();
+                    Notify("찾았어요! 광장 게시판에 돌려줘요.");
+                });
+                return;
+            }
             Vector3 position = (villagePlazaLayout ? PlazaErrandLocations : ErrandLocations)[index];
             GameObject item = Box(Errands[index],position + Vector3.up*.22f,new(.54f,.38f,.47f),Accents[index]);
             TrackRoomProp(item);
@@ -793,8 +1223,11 @@ namespace BreadPrototype
         {
             if (!CanAdvanceErrand) return;
             progress.errand++;
+            // Skip the chair errand when the scene has no fallen chairs.
+            if (progress.errand == ChairErrand && ChairCount == 0) progress.errand++;
             Save();
-            if (progress.errand == 4) Notify("게시판 의뢰를 모두 해결했어요! 마을이 고마워해요.");
+            if (progress.errand == ErrandsDone) Notify("게시판 의뢰를 모두 해결했어요! 마을이 고마워해요.");
+            else if (progress.errand == ChairErrand) { SpawnFallenChairs(); Notify("광장에 쓰러진 의자를 세워 주세요."); }
             else SpawnErrandFind();
         }
 
@@ -802,6 +1235,7 @@ namespace BreadPrototype
         {
             if (companion != null || room != Room.Village || progress.activePet < 0) return;
             companion = PlantFriend(PetName, progress.activePet, roomProps);
+            MakeMover(companion);
             companion.localScale = Vector3.one * .42f;
             companion.position = hero.position - hero.forward * 1.2f;
         }
@@ -818,7 +1252,8 @@ namespace BreadPrototype
                 position = wild.Body.position;
                 walkers.Remove(wild);
                 spots.Remove(wild.Spot);
-                Destroy(wild.Body.gameObject);
+                if (wild.Body.GetComponent<VillageSpot>() != null) wild.Body.gameObject.SetActive(false);
+                else Destroy(wild.Body.gameObject);
             }
             SetActivePet(kind);
             if (companion != null) companion.position = position;
@@ -1043,6 +1478,7 @@ namespace BreadPrototype
 
         private void ResetGuard()
         {
+            MakeMover(guard);
             watches[0].Body = guard;
             watches[0].Route = patrol;
             ResetWatch(watches[0],Mathf.Max(0,shopVisits[(int)room] - 1) % patrol.Length);
@@ -1081,7 +1517,7 @@ namespace BreadPrototype
                 caughtUntil = Now + 1.05f;
                 foreach (Watch patrolWatch in watches)
                     if (patrolWatch.Body != null) ResetWatch(patrolWatch,0);
-                Notify("들켰다! 환기구로 돌아왔어요. 챙긴 물건은 그대로예요.");
+                Notify("들켰다! " + SneakWay + "로 돌아왔어요. 챙긴 물건은 그대로예요.");
                 Save();
                 return;
             }
@@ -1150,7 +1586,11 @@ namespace BreadPrototype
             return false;
         }
 
-        private bool Blocked(Vector3 p, float radius)
+        // Ground-level check used by characters and sight lines: code-made obstacles plus scene colliders.
+        private bool Blocked(Vector3 p, float radius) =>
+            BlockedByRects(p, radius) || PhysicsBlocked(new Vector3(p.x, area.position.y, p.z), radius, false);
+
+        private bool BlockedByRects(Vector3 p, float radius)
         {
             foreach (Rect rect in obstacles)
                 if (p.x > rect.xMin - radius && p.x < rect.xMax + radius &&
@@ -1161,11 +1601,10 @@ namespace BreadPrototype
         private Vector3 Move(Vector3 p, Vector3 velocity, float radius)
         {
             Vector3 next = p;
-            bool village = room == Room.Village;
-            Vector3 origin = area.position;
-            next.x = Mathf.Clamp(p.x + velocity.x, village ? -20 : origin.x + roomMin.x + .32f, village ? 30 : origin.x + roomMax.x - .32f);
+            Vector3 clamped = ClampToRoom(p + velocity);
+            next.x = clamped.x;
             if (Blocked(next, radius)) next.x = p.x;
-            next.z = Mathf.Clamp(p.z + velocity.z, village ? -18 : origin.z + roomMin.y + .24f, village ? 17 : origin.z + roomMax.y - .26f);
+            next.z = clamped.z;
             if (Blocked(next, radius)) next.z = p.z;
             return next;
         }
@@ -1194,10 +1633,23 @@ namespace BreadPrototype
             bool stealth = OnMission;
             bool escaped = stealth && progress.fieldBake;
             float doorClearance = villagePlazaLayout && index == 0 ? 1.65f : .5f;
-            Vector3 arrival = stealth && throughPassage ? PassageOutside(room) : FrontDoor(index) + FrontDoorOutward(index) * doorClearance;
+            bool sneaking = stealth && throughPassage;
+            Vector3 arrival = sneaking ? PassageOutside(room) : FrontDoor(index) + FrontDoorOutward(index) * doorClearance;
+            VillageSpot entrance = sneaking ? SecretEntrance(room) : null;
             if (escaped) Complete();
             progress.publicVisit = false;
             Enter(Room.Village,arrival);
+            // The way out closes behind the player.
+            if (entrance != null)
+            {
+                entrance.SnapOpen();
+                entrance.Close();
+            }
+            else if (!sneaking && DoorFor(index) is StoreDoor door)
+            {
+                door.SnapOpen(FrontDoor(index));
+                door.Close();
+            }
             if (escaped) Show("무사히 탈출했어요! 배운 기술을 도감에 기록했어요.");
         }
 
@@ -1244,9 +1696,10 @@ namespace BreadPrototype
         private void TalkStoryResident(int index)
         {
             string name = StoryResidents[index];
+            // Outside their own chapter, requesters are ordinary villagers.
             if (progress.quest != StoryRequestChapters[index])
             {
-                Show(name + ": 안녕! 오늘은 마을에 어떤 빵 냄새가 나는지 둘러보고 있어.");
+                TalkVillager(name, ResidentBit + index);
                 return;
             }
             if (progress.pending == progress.quest)
@@ -1264,6 +1717,7 @@ namespace BreadPrototype
 
         private void PopulateVillage()
         {
+            if (PopulateVillageFromScene()) return;
             Vector3[] neighbors = villagePlazaLayout
                 ? new Vector3[] { new(-12,0,-.9f), new(-4.6f,0,-8.2f), new(6.8f,0,10.8f) }
                 : new Vector3[] { new(-13,0,-1.7f), new(-5.05f,0,7.25f), new(5.05f,0,7.3f) };
@@ -1304,10 +1758,91 @@ namespace BreadPrototype
             }
         }
 
+        // Residents, walkers, stamps, the notice board and the shop are placed in the scene with VillageSpot.
+        private bool PopulateVillageFromScene()
+        {
+            if (villageSpots.Length == 0) return false;
+            foreach (VillageSpot spot in villageSpots)
+            {
+                if (spot == null) continue;
+                Transform t = spot.transform;
+                int index = spot.index;
+                switch (spot.kind)
+                {
+                    case VillageSpotKind.StoryResident when index >= 0 && index < StoryResidents.Length:
+                        // A requester with a route strolls along it like the walkers.
+                        if (spot.route != null && Array.Exists(spot.route, point => point != null))
+                        {
+                            AddSceneWalker(spot, StoryResidents[index] + " · 이야기", () => TalkStoryResident(index));
+                            break;
+                        }
+                        AddCreatureBody(t);
+                        spots.Add(new Spot(t.position,StoryResidents[index] + " · 이야기",() => TalkStoryResident(index),0,t));
+                        break;
+                    case VillageSpotKind.Walker when index >= 0 && index < 3:
+                    case VillageSpotKind.PlantFriend when index >= 0 && index < PetKinds.Length:
+                        AddSceneWalker(spot);
+                        break;
+                    case VillageSpotKind.WalkStamp when index >= 0 && index < 3:
+                        spots.Add(new Spot(t.position,"산책 도장 찍기",() => StampWalk(index),0));
+                        break;
+                    case VillageSpotKind.NoticeBoard:
+                        spots.Add(new Spot(t.position,"광장 게시판",() => mode = ScreenMode.NoticeBoard,0));
+                        break;
+                    case VillageSpotKind.Shop:
+                        // Talking to the shopkeeper opens the shop; with a line, the shop opens once it has been read.
+                        string shopLabel = string.IsNullOrEmpty(spot.speaker) ? "덜컹상회" : spot.speaker + " · 덜컹상회";
+                        spots.Add(new Spot(t.position,shopLabel,() =>
+                        {
+                            if (string.IsNullOrEmpty(spot.line)) { mode = ScreenMode.Shop; return; }
+                            Show(spot.speaker + ": " + spot.line);
+                            openShopAfterDialogue = true;
+                        },0));
+                        break;
+                    case VillageSpotKind.Villager:
+                        string villager = string.IsNullOrEmpty(spot.speaker) ? t.name : spot.speaker;
+                        spots.Add(new Spot(t.position,villager + " · 이야기",() => TalkVillager(villager, VillagerBit + index),0));
+                        break;
+                    case VillageSpotKind.Greeter:
+                        spots.Add(new Spot(t.position,spot.speaker + " · 이야기",() => Show(spot.speaker + ": " + spot.line),0));
+                        break;
+                }
+            }
+            return true;
+        }
+
+        private void AddSceneWalker(VillageSpot spot, string label = null, Action talk = null)
+        {
+            bool animal = spot.kind == VillageSpotKind.PlantFriend;
+            Transform body = spot.transform;
+            bool adopted = animal && (progress.pets & (1 << spot.index)) != 0;
+            body.gameObject.SetActive(!adopted);
+            if (adopted) return;
+            if (!sceneHomes.TryGetValue(body, out Vector3 home)) sceneHomes[body] = home = body.position;
+            var route = new List<Vector3>();
+            if (spot.route != null)
+                foreach (Transform point in spot.route)
+                    if (point != null) route.Add(Flat(point.position) + Vector3.up * home.y);
+            if (route.Count == 0) route.Add(home);
+            body.position = route[0];
+            MakeMover(body);
+            if (animal) AddBody(body, new(0,.68f,0), 1.4f, .55f);
+            else AddCreatureBody(body);
+            var walker = new VillageWalker
+            {
+                Body = body, Route = route.ToArray(), Next = route.Count > 1 ? 1 : 0, Index = spot.index, Animal = animal
+            };
+            walkers.Add(walker);
+            walker.Spot = animal ? new Spot(body.position,"빵 미끼 놓기",PlaceBreadBait,0,body)
+                : new Spot(body.position,label ?? body.name + " · 이야기",talk ?? (() => PromoteBakery(walker)),0,body);
+            spots.Add(walker.Spot);
+        }
+
         private void AddVillageWalker(string name, int index, bool animal, params Vector3[] route)
         {
             if (animal && (progress.pets & (1 << index)) != 0) return;
             Transform body = animal ? PlantFriend(name,index,roomProps) : Creature(name,Accents[index+1],Cream,roomProps);
+            MakeMover(body);
             body.position = route[0];
             if (animal) body.localScale = Vector3.one*.36f;
             // Only the primitive stand-in needs ears swapped for hair; a real model already looks the part.
@@ -1321,7 +1856,7 @@ namespace BreadPrototype
             walkers.Add(walker);
             // Bait goes down with E next to a plant friend, like any other interaction.
             walker.Spot = animal ? new Spot(body.position,"빵 미끼 놓기",PlaceBreadBait,0,body)
-                : new Spot(body.position,"빵 나눠 주기 · "+name,() => PromoteBakery(walker),0,body);
+                : new Spot(body.position,name + " · 이야기",() => PromoteBakery(walker),0,body);
             spots.Add(walker.Spot);
         }
 
@@ -1331,8 +1866,7 @@ namespace BreadPrototype
             {
                 bool lured = walker == baitTarget && baitDish != null;
                 Vector3 target = lured ? baitDish.transform.position : walker.Route[walker.Next];
-                target.y = 0;
-                Vector3 delta = target - walker.Body.position;
+                Vector3 delta = Flat(target - walker.Body.position);
                 if (delta.sqrMagnitude < .15f)
                 {
                     if (lured) CompleteBreadBait(walker);
@@ -1341,26 +1875,64 @@ namespace BreadPrototype
                 }
                 walker.Body.rotation = Quaternion.LookRotation(delta);
                 float speed = lured ? 2.25f : walker.Animal ? .9f : 1.3f;
-                walker.Body.position = Move(walker.Body.position,delta.normalized*Mathf.Min(delta.magnitude,speed*dt),.13f);
+                Vector3 next = WalkerStep(walker.Body.position,delta.normalized*Mathf.Min(delta.magnitude,speed*dt),.13f);
+                // Walkers wait instead of walking through the player.
+                if (WalkerBumpsHero(walker.Body, next)) continue;
+                walker.Body.position = next;
             }
         }
 
-        private void PromoteBakery(VillageWalker walker)
+        // Like the player's movement: follows the ground and walk surfaces, so walkers can cross the bridges.
+        private Vector3 WalkerStep(Vector3 from, Vector3 velocity, float radius)
+        {
+            foreach (Vector3 attempt in new[] { velocity, new Vector3(velocity.x,0,0), new Vector3(0,0,velocity.z) })
+            {
+                if (attempt.sqrMagnitude < 1e-8f) continue;
+                Vector3 next = ClampToRoom(from + attempt);
+                float ground = GroundHeight(next, from.y);
+                if (ground > from.y + StepHeight) continue;
+                next.y = ground;
+                if (BlockedByRects(next, radius) || PhysicsBlocked(next, radius, ground > area.position.y + .02f)) continue;
+                return next;
+            }
+            return from;
+        }
+
+        private bool WalkerBumpsHero(Transform body, Vector3 next)
+        {
+            if (!hero.gameObject.activeInHierarchy) return false;
+            // The biggest capsule on the walker (its own or the model's) sets how close it may come.
+            float reach = HeroRadius + .15f;
+            foreach (CapsuleCollider capsule in body.GetComponentsInChildren<CapsuleCollider>(true))
+            {
+                Vector3 scale = capsule.transform.lossyScale;
+                Vector3 center = capsule.transform.TransformPoint(capsule.center);
+                float offset = Flat(center - body.position).magnitude;
+                reach = Mathf.Max(reach, HeroRadius + offset + capsule.radius * Mathf.Max(scale.x, scale.z));
+            }
+            float before = Flat(hero.position - body.position).sqrMagnitude, after = Flat(hero.position - next).sqrMagnitude;
+            return after < reach * reach && after < before;
+        }
+
+        private void PromoteBakery(VillageWalker walker) => TalkVillager(walker.Body.name, walker.Index);
+
+        // Bits in promotedToday: walkers 0-2, requesters 3-5, other villagers from 6.
+        private const int ResidentBit = 3, VillagerBit = 6;
+
+        // An ordinary villager: takes a piece of bread if the player has one to spare, otherwise just says hi.
+        private void TalkVillager(string name, int bitIndex)
         {
             RefreshDaily();
-            int bit = 1 << walker.Index;
-            if ((progress.promotedToday & bit) != 0) { Notify(walker.Body.name + "에게는 오늘 이미 빵을 건넸어요."); return; }
-            if (progress.samples <= (baitDish != null ? 1 : 0))
-            {
-                Notify("나눠 줄 빵이 없어요. 작업대에서 빵을 직접 구워요.");
-                return;
-            }
+            int bit = 1 << bitIndex;
+            if ((progress.promotedToday & bit) != 0) { Show(name + ": 안녕! 아까 준 빵 정말 맛있었어."); return; }
+            if (progress.samples <= (baitDish != null ? 1 : 0)) { Show(name + ": 안녕! 오늘도 좋은 하루 보내~"); return; }
             progress.samples--;
             progress.promotedToday |= bit;
             progress.goodwill++;
             CountDailyAction(1);
             Save();
-            Notify(walker.Body.name + "에게 우리 빵집을 알렸어요. 호감도 +1");
+            Show(name + ": 안녕! 우와, 빵이다! 고마워, 친구들한테도 자랑할게.");
+            Notify(name + "에게 빵을 나눠 줬어요. 호감도 +1");
         }
 
         private void PlaceBreadBait()
@@ -1553,7 +2125,7 @@ namespace BreadPrototype
             ClearResultModel();
             resultModel = new GameObject(baked < 0 ? FailedBreads[-1-baked] : Recipes[baked].Name).transform;
             resultModel.SetParent(area);
-            resultModel.position = BakeStation.TransformPoint(new Vector3(0,.735f,.04f));
+            resultModel.position = StationTop(BakeStation) + Vector3.up * .15f;
             Color crust = baked < 0 ? new[] { C("#77686C"), C("#AD8467"), C("#AC75A8") }[-1-baked] : C("#D49751");
             Vector3 size = baked == 1 ? new(1.3f,.29f,.39f) : baked is 0 or 4 ? new(.81f,.54f,.65f) : new(.84f,.42f,.75f);
             Primitive(baked == 5 ? PrimitiveType.Cylinder : PrimitiveType.Sphere, "빵", Vector3.zero, size, crust, resultModel);
@@ -1570,6 +2142,23 @@ namespace BreadPrototype
                         .transform.localRotation = Quaternion.LookRotation(ray);
                 }
             }
+        }
+
+        // The top of a counter or table: the widest mesh under it, so props on top don't count.
+        private static Vector3 StationTop(Transform station)
+        {
+            Renderer surface = null;
+            float widest = -1;
+            foreach (Renderer renderer in station.GetComponentsInChildren<Renderer>())
+            {
+                float footprint = renderer.bounds.size.x * renderer.bounds.size.z;
+                if (footprint <= widest) continue;
+                widest = footprint;
+                surface = renderer;
+            }
+            if (surface == null) return station.position + Vector3.up * .735f;
+            Bounds top = surface.bounds;
+            return new Vector3(top.center.x, top.max.y, top.center.z);
         }
 
         private void ClearResultModel()

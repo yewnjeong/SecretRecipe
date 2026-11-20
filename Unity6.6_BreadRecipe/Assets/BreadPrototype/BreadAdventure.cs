@@ -76,6 +76,8 @@ namespace BreadPrototype
             public int quest, learned, failures, clues, room, errand, finds, purchases, coinsSpent, treats, treatsFed;
             public int pending = -1;
             public int samples, goodwill, dailyDate, dailyKind, dailyState, dailyScore, dailyCoins, promotedToday, befriendedToday;
+            // Bit per fallen chair stood back up for the plaza clean-up errand.
+            public int chairsFixed;
             public int[] practiceSuccesses = new int[8];
             public Vector3 position;
             public string playerName = "", shopName = "";
@@ -137,7 +139,7 @@ namespace BreadPrototype
         // The star garnish and flower dough are baked separately.
         private int OvenChecks => bakeRecipe == 7 ? Recipes[bakeRecipe].OvenChecks / 2 : Recipes[bakeRecipe].OvenChecks;
         private int RequiredClues => room == Room.Baguette ? 2 : 3;
-        private Vector3 Entrance => OnMission ? area.TransformPoint(new Vector3(room == Room.Baguette ? 5.9f : -5.9f,0,-2.2f)) : Arrival(room);
+        private Vector3 Entrance => OnMission ? VentPoint(room) : Arrival(room);
         private static float Now => Time.unscaledTime;
         private string HomeName => string.IsNullOrEmpty(progress.shopName) ? ShopNames[(int)Room.Home] : progress.shopName;
         private string PlayerName => string.IsNullOrEmpty(progress.playerName) ? "빵도둑" : progress.playerName;
@@ -211,7 +213,7 @@ namespace BreadPrototype
             }
             progress.quest = Mathf.Clamp(progress.quest, 0, Recipes.Length);
             progress.room = Mathf.Clamp(progress.room, 0, ShopNames.Length - 1);
-            progress.errand = Mathf.Clamp(progress.errand, 0, 4);
+            progress.errand = Mathf.Clamp(progress.errand, 0, ErrandsDone);
             if (progress.practiceSuccesses == null || progress.practiceSuccesses.Length != Recipes.Length)
                 Array.Resize(ref progress.practiceSuccesses, Recipes.Length);
             progress.playerName ??= "";
@@ -281,7 +283,7 @@ namespace BreadPrototype
                 return;
             }
             if (mode == ScreenMode.Dialogue && keys?.eKey.wasPressedThisFrame == true)
-                mode = ScreenMode.Explore;
+                CloseOverlay();
             else if (mode == ScreenMode.Explore && Now >= caughtUntil)
             {
                 UpdateCameraInput();
@@ -399,12 +401,46 @@ namespace BreadPrototype
                 ? (snap ? 1 : 1 - Mathf.Exp(-28 * Time.deltaTime))
                 : blend);
             Vector3 visibleOffset = behindPlayer && !outside ? ConstrainIndoorCamera(cameraFocus, cameraOffset) : cameraOffset;
+            if (behindPlayer) visibleOffset = AvoidCameraObstacles(cameraFocus, visibleOffset, snap);
             if (behindPlayer)
                 view.fieldOfView = Mathf.Lerp(72, 52, Mathf.InverseLerp(.8f, 4.5f, visibleOffset.magnitude));
             view.transform.position = cameraFocus + visibleOffset;
             view.transform.LookAt(cameraFocus);
             view.orthographicSize = Mathf.Lerp(view.orthographicSize, size, blend);
             UpdateCameraWalls(view.transform.position, !behindPlayer);
+        }
+
+        private const float CameraRadius = .3f, MinCameraDistance = .6f;
+        // Scene colliders plus the camera-only "카메라 충돌" shapes on the Ignore Raycast layer,
+        // which follow building and roof meshes exactly without affecting where the player can walk.
+        private static readonly int CameraBlockers = Physics.DefaultRaycastLayers | 1 << 2;
+        private float cameraReach = float.MaxValue;
+
+        // Keeps the follow camera in front of walls, buildings and props (their scene colliders) so it never
+        // ends up inside a shop or a fountain. The camera never turns on its own: it only slides closer along
+        // the direction the player is looking, quickly when blocked and gently back out when clear.
+        private Vector3 AvoidCameraObstacles(Vector3 focus, Vector3 offset, bool snap)
+        {
+            float length = offset.magnitude;
+            if (length < .01f) return offset;
+            Vector3 direction = offset / length;
+            float allowed = ClearDistance(focus, direction, length);
+            float rate = allowed < cameraReach ? 18 : 3;
+            cameraReach = snap || cameraReach == float.MaxValue ? allowed : Mathf.Lerp(cameraReach, allowed, 1 - Mathf.Exp(-rate * Time.deltaTime));
+            return direction * Mathf.Min(length, cameraReach);
+        }
+
+        // How far the camera can go from the focus along a direction before touching a scene collider.
+        private static float ClearDistance(Vector3 focus, Vector3 direction, float length)
+        {
+            float allowed = length;
+            if (Physics.SphereCast(focus, CameraRadius, direction, out RaycastHit hit, length,
+                    CameraBlockers, QueryTriggerInteraction.Ignore))
+                allowed = Mathf.Max(MinCameraDistance, hit.distance);
+            // A sphere already touching a wall (player pressed against it) misses that wall, so check the line too.
+            if (Physics.Raycast(focus, direction, out RaycastHit line, length, CameraBlockers, QueryTriggerInteraction.Ignore))
+                allowed = Mathf.Min(allowed, Mathf.Max(MinCameraDistance, line.distance - CameraRadius));
+            return allowed;
         }
 
         private void CloseOverlay()
@@ -418,8 +454,13 @@ namespace BreadPrototype
             }
             dragIngredient = -1;
             shapeStart = null;
-            mode = ScreenMode.Explore;
+            // The shopkeeper's greeting leads straight into the shop.
+            bool shop = mode == ScreenMode.Dialogue && openShopAfterDialogue;
+            openShopAfterDialogue = false;
+            mode = shop ? ScreenMode.Shop : ScreenMode.Explore;
         }
+
+        private bool openShopAfterDialogue;
 
         private void RestartStory()
         {

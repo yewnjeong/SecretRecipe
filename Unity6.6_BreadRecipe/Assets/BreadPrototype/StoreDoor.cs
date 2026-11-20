@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace BreadPrototype
 {
-    // Opens a store's door leaves outward when the player comes near.
+    // Swings a store's door leaves outward. The game opens them when the player presses E at the door;
+    // autoOpen brings back the old open-when-near behaviour.
     // Put it on the store root. Leaves are children whose name contains "Door" but not "Frame";
     // each leaf's pivot must sit on its hinge (set in Blender).
     public class StoreDoor : MonoBehaviour
@@ -12,14 +13,15 @@ namespace BreadPrototype
         [SerializeField] private float openAngle = 95f;
         [SerializeField] private float openRadius = 1.6f;
         [SerializeField] private float speed = 4f;
-        [SerializeField] private bool autoOpen = true;
+        [SerializeField] private bool autoOpen;
 
         private readonly List<Transform> leaves = new List<Transform>();
         private readonly List<Quaternion> closedRotations = new List<Quaternion>();
         private readonly List<float> outwardSigns = new List<float>();
-        private float openAmount, target;
+        private readonly List<float> openAmounts = new List<float>();
+        private readonly List<float> targets = new List<float>();
 
-        public bool IsOpen => target > 0.5f;
+        public bool IsOpen => targets.Exists(t => t > 0.5f);
 
         private void Awake()
         {
@@ -30,6 +32,8 @@ namespace BreadPrototype
                 leaves.Add(t);
                 closedRotations.Add(t.localRotation);
                 outwardSigns.Add(OutwardSign(t, filter.sharedMesh));
+                openAmounts.Add(0f);
+                targets.Add(0f);
             }
         }
 
@@ -47,9 +51,44 @@ namespace BreadPrototype
             return Vector3.Dot(swung, outward) >= 0f ? 1f : -1f;
         }
 
-        public void Open() => target = 1f;
-        public void Close() => target = 0f;
-        public void Toggle() => target = IsOpen ? 0f : 1f;
+        public void Open() => SetAll(1f);
+        public void Close() => SetAll(0f);
+        public void Toggle() => SetAll(IsOpen ? 0f : 1f);
+
+        // Opens only the leaf closest to a point, for stores with more than one door.
+        public void Open(Vector3 near)
+        {
+            int nearest = Nearest(near);
+            if (nearest >= 0) targets[nearest] = 1f;
+        }
+
+        // Shows the door already open so it can swing shut behind the player.
+        public void SnapOpen(Vector3 near)
+        {
+            int nearest = Nearest(near);
+            if (nearest < 0) return;
+            openAmounts[nearest] = targets[nearest] = 1f;
+            Apply(nearest);
+        }
+
+        private int Nearest(Vector3 point)
+        {
+            int nearest = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                float distance = Vector3.ProjectOnPlane(point - leaves[i].position, Vector3.up).sqrMagnitude;
+                if (distance >= best) continue;
+                best = distance;
+                nearest = i;
+            }
+            return nearest;
+        }
+
+        private void SetAll(float value)
+        {
+            for (int i = 0; i < targets.Count; i++) targets[i] = value;
+        }
 
         private void Start()
         {
@@ -60,19 +99,20 @@ namespace BreadPrototype
 
         private void Update()
         {
-            if (autoOpen && player != null)
-            {
-                bool near = false;
-                foreach (var leaf in leaves)
-                    near |= Vector3.ProjectOnPlane(player.position - leaf.position, Vector3.up).magnitude <= openRadius;
-                target = near ? 1f : 0f;
-            }
-
-            if (Mathf.Approximately(openAmount, target)) return;
-            openAmount = Mathf.MoveTowards(openAmount, target, speed * Time.deltaTime);
-            float eased = Mathf.SmoothStep(0f, 1f, openAmount);
             for (int i = 0; i < leaves.Count; i++)
-                leaves[i].localRotation = closedRotations[i] * Quaternion.AngleAxis(outwardSigns[i] * openAngle * eased, Vector3.up);
+            {
+                if (autoOpen && player != null)
+                    targets[i] = Vector3.ProjectOnPlane(player.position - leaves[i].position, Vector3.up).magnitude <= openRadius ? 1f : 0f;
+                if (Mathf.Approximately(openAmounts[i], targets[i])) continue;
+                openAmounts[i] = Mathf.MoveTowards(openAmounts[i], targets[i], speed * Time.deltaTime);
+                Apply(i);
+            }
+        }
+
+        private void Apply(int i)
+        {
+            float eased = Mathf.SmoothStep(0f, 1f, openAmounts[i]);
+            leaves[i].localRotation = closedRotations[i] * Quaternion.AngleAxis(outwardSigns[i] * openAngle * eased, Vector3.up);
         }
     }
 }

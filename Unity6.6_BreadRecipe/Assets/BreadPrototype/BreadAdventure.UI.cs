@@ -305,7 +305,11 @@ namespace BreadPrototype
                     spot.Text == "좁은 틈으로 들어가기" || spot.Text.StartsWith("빵 나눠 주기") || spot.Text == "빵 미끼 놓기" ||
                     (spot.Text == "분실물 줍기" &&
                     (hero.position-spot.Position).sqrMagnitude > 25))) continue;
-                Vector3 world = view.WorldToScreenPoint(spot.Position + Vector3.up * (room == Room.Village ? .9f : 1.25f));
+                Vector3 anchor = spot.Position + Vector3.up * (room == Room.Village ? .9f : 1.25f);
+                // Other village labels only show nearby and when nothing stands between the camera and them.
+                if (spot != nearest && room == Room.Village &&
+                    ((hero.position - spot.Position).sqrMagnitude > LabelRange * LabelRange || !LabelInSight(anchor))) continue;
+                Vector3 world = view.WorldToScreenPoint(anchor);
                 float x = (world.x - padding.x) / scale, y = (Screen.height - world.y - padding.y) / scale;
                 if (world.z <= 0 || x < 76 || x > 1204 || y < 150 || y > 575) continue;
                 string text = spot == nearest ? "E   " + (hiding == 1 ? "찬장에서 나오기" : spot.Text) : spot.Text;
@@ -315,6 +319,17 @@ namespace BreadPrototype
             }
             if (nearest != null)
                 Label(321,634,638,33,"[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text),centeredStyle);
+        }
+
+        private const float LabelRange = 12;
+
+        // True when no scene collider blocks the view from the camera to the label (the spot's own character may).
+        private bool LabelInSight(Vector3 point)
+        {
+            Vector3 from = view.transform.position, delta = point - from;
+            float distance = delta.magnitude;
+            return !Physics.Raycast(from, delta / distance, out RaycastHit hit, distance, CameraBlockers, QueryTriggerInteraction.Ignore)
+                || hit.distance > distance - 1.2f;
         }
 
         private void DrawDaily()
@@ -338,16 +353,19 @@ namespace BreadPrototype
         {
             Panel(new Rect(230,166,820,388));
             Label(263,183,720,54,"광장 게시판",titleStyle);
-            string task = progress.errand == 4 ? "마을 의뢰 3건 완료 · 도와줘서 고마워요!"
-                : progress.errand == 0 ? "분실물 찾기 1 · 서쪽 골목에 떨어진 장바구니를 찾아 주세요."
+            bool chairs = progress.errand == ChairErrand;
+            string task = progress.errand == ErrandsDone ? "마을 의뢰 모두 완료 · 도와줘서 고마워요!"
+                : progress.errand == 0 ? "분실물 찾기 1 · 서쪽 골목에 떨어진 진저브레드 쿠키를 찾아 주세요."
+                : chairs ? $"광장 정리 · 쓰러진 의자를 세워 주세요.  ({ChairCount - ChairsLeft}/{ChairCount})"
                 : $"분실물 찾기 {progress.errand} · {Errands[progress.errand-1]}";
             Label(263,249,751,54,task,textStyle);
-            Label(263,306,751,60,CanAdvanceErrand && progress.errand > 0
-                ? "물건을 돌려주고 6코인을 받아요." : "물건을 찾으면 이 게시판으로 돌아오세요.",smallStyle);
+            string reward = chairs ? "의자를 모두 세우고 알려 주면 6코인을 받아요." : "물건을 돌려주고 6코인을 받아요.";
+            string pending = chairs ? "의자를 모두 세우면 이 게시판으로 돌아오세요." : "물건을 찾으면 이 게시판으로 돌아오세요.";
+            Label(263,306,751,60,CanAdvanceErrand && progress.errand > 0 ? reward : pending,smallStyle);
             string hint = "마을 안내 · 덜컹상회는 중앙 가로수길을 따라 동쪽으로 가면 나와요.";
             Label(263,372,751,55,hint,smallStyle);
             GUI.enabled = CanAdvanceErrand;
-            if (Button(new Rect(263,470,345,42),progress.errand == 0 ? "의뢰 받기" : "물건 돌려주기",Gold))
+            if (Button(new Rect(263,470,345,42),progress.errand == 0 ? "의뢰 받기" : chairs ? "정리 다 했어요" : "물건 돌려주기",Gold))
                 AdvanceVillageErrand();
             GUI.enabled = true;
             if (Button(new Rect(873,470,141,42),"닫기",Mint)) CloseOverlay();
@@ -361,12 +379,15 @@ namespace BreadPrototype
             string[] names = { "딸기색 스카프", HomeName + " 꽃화분", "펫 간식", "빵 미끼 접시" };
             for (int i = 0; i < names.Length; i++)
             {
+                // Decorations (scarf, planter) aren't made yet.
+                bool comingSoon = i is 0 or 1;
                 bool owned = i != 2 && (progress.purchases & (1 << i)) != 0;
-                bool locked = i == 2 && progress.errand != 4;
+                bool locked = i == 2 && progress.errand != ErrandsDone;
                 int y = 219 + i * 52;
                 Label(265,y,480,45,names[i],textStyle);
-                GUI.enabled = !owned && !locked && Coins >= ShopPrices[i];
-                if (Button(new Rect(758,y,255,44),owned ? "구매 완료" : locked ? "펫과 만난 뒤 해금" : $"{ShopPrices[i]}코인에 구매",Gold))
+                GUI.enabled = !comingSoon && !owned && !locked && Coins >= ShopPrices[i];
+                string price = comingSoon ? "Coming Soon" : owned ? "구매 완료" : locked ? "펫과 만난 뒤 해금" : $"{ShopPrices[i]}코인에 구매";
+                if (Button(new Rect(758,y,255,44),price,Gold))
                     BuyVillageItem(i);
                 GUI.enabled = true;
             }
@@ -375,7 +396,6 @@ namespace BreadPrototype
             if (Button(new Rect(758,437,255,44),PetName + "에게 간식 주기",Mint)) FeedCompanion();
             GUI.enabled = true;
             if (Button(new Rect(873,519,140,40),"닫기",Mint)) CloseOverlay();
-            Label(263,516,575,48,$"스카프는 가방에, 화분은 {HomeName} 수납장에 들어가요.",smallStyle);
         }
 
         private ScreenMode notebookPage = ScreenMode.Bag;
@@ -416,10 +436,9 @@ namespace BreadPrototype
         private void DrawBag()
         {
             DrawNotebook();
+            // Outfits aren't made yet.
             Label(196,144,400,40,"옷",textStyle);
-            Label(196,186,400,38,OwnsScarf ? "딸기색 스카프" : "아직 구매한 옷이 없어요.",smallStyle);
-            if (OwnsScarf && Button(new Rect(196,226,380,42),progress.scarfEquipped ? "기본 스카프로 돌아가기" : "입어 보기",Gold))
-                ToggleScarf();
+            Label(196,186,400,38,"Coming Soon",smallStyle);
             Label(196,300,400,40,"가진 것",textStyle);
             Label(196,342,400,34,$"시식용 빵 {progress.samples}개",smallStyle);
             Label(196,374,400,34,$"펫 간식 {progress.treats}개",smallStyle);
@@ -451,10 +470,9 @@ namespace BreadPrototype
         private void DrawStorage()
         {
             Panel(new Rect(22,188,410,332));
+            // Decorations aren't made yet.
             Label(46,208,355,50,"꾸미기 수납장",titleStyle);
-            Label(46,276,355,48,OwnsPlanter ? HomeName + " 꽃화분" : "덜컹상회에서 산 장식이 여기에 들어와요.",textStyle);
-            if (OwnsPlanter && Button(new Rect(46,336,355,42),progress.planterPlaced ? "수납장에 넣기" : "꺼내서 놓기",Gold))
-                ToggleHomeDecoration();
+            Label(46,276,355,48,"Coming Soon",textStyle);
             if (Button(new Rect(278,447,123,39),"닫기",Mint)) CloseOverlay();
         }
 

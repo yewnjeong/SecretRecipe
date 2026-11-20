@@ -88,12 +88,14 @@ namespace BreadPrototype
                 string label = anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
                     ? (Finished ? HomeName + " · OPEN" : HomeName) : anchor.label;
                 if (anchor.interaction == Interaction.Book) label = "연습 작업대";
-                Vector3 position = anchor.interaction == Interaction.Baker
-                    ? VaryBakerPosition(anchor.point.parent) : anchor.point.position;
-                spots.Add(new Spot(position, label, () => RunInteraction(anchor), clue));
+                // The furniture an anchor sits under is the station it belongs to.
+                if (anchor.interaction == Interaction.Workbench && bench == null) bench = anchor.point.parent;
+                if (anchor.interaction == Interaction.Book) practiceBench = anchor.point.parent;
+                spots.Add(new Spot(anchor.point.position, label, () => RunInteraction(anchor), clue));
             }
             if (room == Room.Home && Finished && bench != null) MakeResultModel(7);
             guard = layout.patroller;
+            if (guard != null && !sceneHomes.ContainsKey(guard)) sceneHomes[guard] = guard.position;
             if (guard == null || layout.patrolRoute == null || layout.patrolRoute.Length < 2) return;
             var waypoints = new List<Vector3>();
             foreach (Transform waypoint in layout.patrolRoute)
@@ -107,7 +109,7 @@ namespace BreadPrototype
         {
             switch (anchor.interaction)
             {
-                case Interaction.FrontDoor: Visit(anchor.argument, false); break;
+                case Interaction.FrontDoor: EnterThroughDoor(anchor.argument); break;
                 case Interaction.BackDoor: Visit(anchor.argument, true); break;
                 case Interaction.Resident: TalkResident(); break;
                 case Interaction.Exit: Exit(false); break;
@@ -143,6 +145,30 @@ namespace BreadPrototype
         }
 
 #if UNITY_EDITOR
+        // Marks every layout anchor in the Scene view; door arrows point into the shop.
+        private void OnDrawGizmos()
+        {
+            if (layouts == null) return;
+            foreach (Layout layout in layouts)
+            {
+                if (layout?.anchors == null) continue;
+                Gizmos.color = new Color(1f,.93f,.45f);
+                foreach (Anchor anchor in layout.anchors)
+                {
+                    if (anchor?.point == null || !anchor.point.gameObject.activeInHierarchy) continue;
+                    Vector3 p = anchor.point.position;
+                    Gizmos.DrawWireSphere(p + Vector3.up * .05f, .25f);
+                    if (anchor.interaction == Interaction.FrontDoor)
+                        Gizmos.DrawLine(p + Vector3.up * .1f, p + Vector3.up * .1f + anchor.point.forward * 1.2f);
+                }
+                if (layout.spawn != null && layout.spawn.gameObject.activeInHierarchy)
+                {
+                    Gizmos.color = Color.cyan;
+                    Gizmos.DrawWireCube(layout.spawn.position + Vector3.up * .05f, new Vector3(.5f,.1f,.5f));
+                }
+            }
+        }
+
         [ContextMenu("Create editable layout")]
         private void CreateEditableLayout()
         {
