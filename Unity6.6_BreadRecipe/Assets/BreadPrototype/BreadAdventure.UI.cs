@@ -10,7 +10,7 @@ namespace BreadPrototype
         private static readonly Color Paper = C("#FFF2DA"), Muted = C("#735C65"), Plum = C("#523C55");
         private static readonly Color Gold = C("#E7AF5E"), Mint = C("#BBD4AD"), Rose = C("#C96861");
         // Never serialized: GUIStyles restored by a script reload ignore font, size and alignment.
-        [System.NonSerialized] private GUIStyle titleStyle, textStyle, smallStyle, buttonStyle, centeredStyle;
+        [System.NonSerialized] private GUIStyle titleStyle, textStyle, smallStyle, buttonStyle, centeredStyle, promptStyle;
         private Vector2 pointer;
         private bool pointerDown, pointerUp, timingPressed;
         private Rect? pressedButton;
@@ -27,6 +27,7 @@ namespace BreadPrototype
             textStyle = Style(20, Ink);
             smallStyle = Style(15, Muted);
             centeredStyle = Style(17, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            promptStyle = Style(26, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
             buttonStyle = Style(18, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
         }
 
@@ -297,39 +298,10 @@ namespace BreadPrototype
                 Label(999,115,243,25,$"마을 호감도 {progress.goodwill}",smallStyle);
             }
             if (mode != ScreenMode.Explore) return;
+            // Only the bottom prompt names what E does; nothing floats over the characters.
             Spot nearest = Nearest();
-            foreach (Spot spot in spots)
-            {
-                if (spot.Clue != 0 && (progress.clues & spot.Clue) != 0) continue;
-                if (spot != nearest && (room != Room.Village ? spot.Text != "작업대" :
-                    spot.Text == "좁은 틈으로 들어가기" || spot.Text.StartsWith("빵 나눠 주기") || spot.Text == "빵 미끼 놓기" ||
-                    (spot.Text == "분실물 줍기" &&
-                    (hero.position-spot.Position).sqrMagnitude > 25))) continue;
-                Vector3 anchor = spot.Position + Vector3.up * (room == Room.Village ? .9f : 1.25f);
-                // Other village labels only show nearby and when nothing stands between the camera and them.
-                if (spot != nearest && room == Room.Village &&
-                    ((hero.position - spot.Position).sqrMagnitude > LabelRange * LabelRange || !LabelInSight(anchor))) continue;
-                Vector3 world = view.WorldToScreenPoint(anchor);
-                float x = (world.x - padding.x) / scale, y = (Screen.height - world.y - padding.y) / scale;
-                if (world.z <= 0 || x < 76 || x > 1204 || y < 150 || y > 575) continue;
-                string text = spot == nearest ? "E   " + (hiding == 1 ? "찬장에서 나오기" : spot.Text) : spot.Text;
-                float width = Mathf.Clamp(text.Length * 16 + 22, 85, 240);
-                Fill(new Rect(x-width/2,y-16,width,32), spot == nearest ? Gold : Paper);
-                Label(x-width/2,y-16,width,32,text,centeredStyle);
-            }
             if (nearest != null)
-                Label(321,634,638,33,"[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text),centeredStyle);
-        }
-
-        private const float LabelRange = 12;
-
-        // True when no scene collider blocks the view from the camera to the label (the spot's own character may).
-        private bool LabelInSight(Vector3 point)
-        {
-            Vector3 from = view.transform.position, delta = point - from;
-            float distance = delta.magnitude;
-            return !Physics.Raycast(from, delta / distance, out RaycastHit hit, distance, CameraBlockers, QueryTriggerInteraction.Ignore)
-                || hit.distance > distance - 1.2f;
+                Label(241,624,798,48,"[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text),promptStyle);
         }
 
         private void DrawDaily()

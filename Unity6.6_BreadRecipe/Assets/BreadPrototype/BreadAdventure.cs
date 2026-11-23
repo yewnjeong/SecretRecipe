@@ -306,6 +306,7 @@ namespace BreadPrototype
                 if (mode == ScreenMode.Explore && room == Room.Village) UpdateVillageWalkers(Time.deltaTime);
                 if (mode == ScreenMode.Explore && OnMission) UpdateGuard(Time.deltaTime);
                 if (mode == ScreenMode.Explore && progress.publicVisit) UpdateGuestOwner(Time.deltaTime);
+                if (mode == ScreenMode.Explore && !OnMission) UpdateStroll(Time.deltaTime);
                 UpdateCompanion(Time.deltaTime);
                 if (Now - lastSaved > 8) Save();
             }

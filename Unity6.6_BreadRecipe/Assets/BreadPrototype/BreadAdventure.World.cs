@@ -91,7 +91,8 @@ namespace BreadPrototype
             public Vector3 LastSeen;
             public Vector3? Investigate;
             public int Next;
-            public float Suspicion, Lost, InvestigateUntil;
+            public float Suspicion, Lost, InvestigateUntil, Stalled;
+            public WalkPath Path;
             public bool Chasing;
         }
         private static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out Color color); return color; }
@@ -190,6 +191,8 @@ namespace BreadPrototype
             scolding = false;
             companion = null;
             guestWarningUntil = 0;
+            strollRoute = null;
+            stroller = null;
             walkers.Clear();
             baitTarget = null;
             baitDish = null;
@@ -222,7 +225,11 @@ namespace BreadPrototype
                     if (sceneHomes.TryGetValue(guard, out Vector3 post)) guard.position = post;
                     spots.Add(new Spot(guard.position, guard.name + " · 이야기",
                         () => Show(guard.name + ": 어서 와! 오늘은 편하게 둘러봐."), 0,guard));
+                    // The owner may walk over to a guest at the workbench; their own capsule must not block their steps.
+                    MakeMover(guard);
+                    StartStroll(guard);
                 }
+                else if (!Infiltration && HasLayout) StartStroll(StrollerOf(layouts[(int)room]));
             }
             if (room == Room.Home && HasLayout && area.Find("도감 받침") is Transform stand)
             {
@@ -239,6 +246,7 @@ namespace BreadPrototype
                 ApplyHomeDecoration();
             }
             CollectCameraWalls();
+            CollectFurniture();
             CollectBodies();
             if (save) Save();
         }
@@ -1452,8 +1460,13 @@ namespace BreadPrototype
             progress.clues |= 1 << index;
             if (paper != null) paper.SetActive(false);
             Vector3 alarm = paper != null ? paper.transform.position : hero.position;
+            // The note is wired to a bell placed in the scene: it rings, and everyone on patrol comes to check beside it.
+            if (SirenFor(paper, alarm) is RoomSpot siren)
+            {
+                StartCoroutine(RingMotion(siren.transform));
+                alarm = FreeSpotNear(siren.transform.position);
+            }
             alarm.y = 0;
-            // The shelf is wired to a siren: everyone on patrol comes to check the spot.
             foreach (Watch watch in watches)
             {
                 if (watch.Body == null || watch.Chasing) continue;
@@ -1464,11 +1477,55 @@ namespace BreadPrototype
             Save();
         }
 
+        private RoomSpot SirenFor(GameObject paper, Vector3 near)
+        {
+            RoomSpot nearest = null;
+            float best = float.MaxValue;
+            foreach (RoomSpot spot in roomSpots)
+            {
+                if (spot == null || spot.kind != RoomSpotKind.Siren) continue;
+                if (paper != null && spot.clue == paper) return spot;
+                if (spot.clue != null) continue;
+                float distance = (spot.transform.position - near).sqrMagnitude;
+                if (distance < best) { best = distance; nearest = spot; }
+            }
+            return nearest;
+        }
+
+        // The bell usually sits on furniture, so the guards stop on open floor next to it.
+        private Vector3 FreeSpotNear(Vector3 p)
+        {
+            p.y = area.position.y;
+            if (!NpcBlocked(p, .3f)) return p;
+            for (float radius = .6f; radius <= 3f; radius += .3f)
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * Mathf.PI / 8;
+                    Vector3 candidate = p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius;
+                    if (!NpcBlocked(candidate, .3f) && (ClampToRoom(candidate) - candidate).sqrMagnitude < .0001f) return candidate;
+                }
+            return p;
+        }
+
+        private static System.Collections.IEnumerator RingMotion(Transform bell)
+        {
+            Quaternion rest = bell.localRotation;
+            const float seconds = 2.2f;
+            for (float t = 0; t < seconds && bell != null; t += Time.deltaTime)
+            {
+                float fade = 1 - t / seconds;
+                bell.localRotation = rest * Quaternion.Euler(Mathf.Sin(t * 47) * 9 * fade, 0, Mathf.Sin(t * 61) * 14 * fade);
+                yield return null;
+            }
+            if (bell != null) bell.localRotation = rest;
+        }
+
         private void StartScolding()
         {
             Watch owner = watches[0];
             if (owner.Body == null) return;
             scolding = true;
+            if (!owner.Chasing) NpcGreeter.Startle(owner.Body);
             owner.Chasing = true;
             owner.Suspicion = DetectionThreshold;
             owner.LastSeen = hero.position;
@@ -1492,6 +1549,7 @@ namespace BreadPrototype
             watch.Suspicion = watch.Lost = 0;
             watch.Chasing = false;
             watch.Investigate = null;
+            watch.Path = null;
         }
 
         private void UpdateGuard(float dt)
@@ -1547,7 +1605,11 @@ namespace BreadPrototype
                 watch.LastSeen = hero.position;
                 watch.Lost = 0;
                 watch.Suspicion = Mathf.Min(DetectionThreshold,watch.Suspicion + dt*(sneaking ? .35f : 1));
-                if (watch.Suspicion >= DetectionThreshold) watch.Chasing = true;
+                if (watch.Suspicion >= DetectionThreshold && !watch.Chasing)
+                {
+                    watch.Chasing = true;
+                    NpcGreeter.Startle(watch.Body);
+                }
             }
             else
             {
@@ -1569,12 +1631,29 @@ namespace BreadPrototype
                     watch.Body.Rotate(0,140*dt,0);
                     if (Now >= watch.InvestigateUntil) watch.Investigate = null;
                 }
-                else if (!watch.Chasing) watch.Next = (watch.Next + 1) % watch.Route.Length;
+                else if (!watch.Chasing) { watch.Next = (watch.Next + 1) % watch.Route.Length; watch.Path = null; }
                 return false;
             }
+            float radius = BodyRadius(watch.Body);
+            // Patrol points and the siren spot are walked to around the furniture; a chase heads straight for the thief.
+            if (!watch.Chasing)
+            {
+                Vector3 corner = Flat(Waypoint(ref watch.Path, watch.Body.position, target, radius) - watch.Body.position);
+                if (corner.sqrMagnitude > 1e-6f) direction = corner;
+            }
+            else watch.Path = null;
+            direction.y = 0;
             watch.Body.rotation = Quaternion.LookRotation(direction);
             float speed = watch.Chasing ? (scolding ? 3.9f : 5.1f) : investigating ? 3.2f : room == Room.Baguette ? 1.85f : 2.35f;
-            watch.Body.position = Move(watch.Body.position,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),.22f);
+            Vector3 before = watch.Body.position;
+            watch.Body.position = Move(before,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),radius);
+            bool stalled = (watch.Body.position - before).sqrMagnitude < 1e-6f;
+            // Furniture in the way of the siren: look around from here instead of pushing against it forever.
+            if (investigating && stalled) watch.Investigate = watch.Body.position;
+            // A patrol point that cannot be reached at all is given up rather than walked into.
+            watch.Stalled = stalled && !watch.Chasing && !investigating ? watch.Stalled + dt : 0;
+            if (watch.Stalled > 2f) { watch.Next = (watch.Next + 1) % watch.Route.Length; watch.Stalled = 0; watch.Path = null; }
+            else if (watch.Stalled > .6f && watch.Stalled - dt <= .6f) watch.Path = null;
             return false;
         }
 
@@ -1602,11 +1681,83 @@ namespace BreadPrototype
         {
             Vector3 next = p;
             Vector3 clamped = ClampToRoom(p + velocity);
+            // Someone already touching furniture (placed close to it in the scene) may step away, but not deeper in.
+            if (NpcBlocked(p, radius))
+            {
+                float depth = FurnitureClearance(p);
+                return FurnitureClearance(clamped) >= depth ? clamped : p;
+            }
             next.x = clamped.x;
-            if (Blocked(next, radius)) next.x = p.x;
+            if (NpcBlocked(next, radius)) next.x = p.x;
             next.z = clamped.z;
-            if (Blocked(next, radius)) next.z = p.z;
+            if (NpcBlocked(next, radius)) next.z = p.z;
             return next;
+        }
+
+        // Scene colliders are often smaller than the furniture they sit in (a capsule under a round table top),
+        // so walking characters also keep clear of each piece's mesh box, turned with the piece.
+        private readonly List<Renderer> furniture = new();
+
+        private void CollectFurniture()
+        {
+            furniture.Clear();
+            if (room == Room.Village || area == null) return;
+            var characters = new List<Transform> { hero, guard, stroller, companion };
+            foreach (Watch watch in watches) characters.Add(watch.Body);
+            foreach (RoomSpot spot in roomSpots)
+                if (spot != null && spot.kind == RoomSpotKind.Patrol) characters.Add(spot.transform);
+            float floor = area.position.y;
+            // The room shell (walls, door frames) is handled by the room bounds and its own colliders;
+            // a door frame's box would also fill its doorway.
+            Transform shell = area.Find("WF");
+            foreach (Renderer part in area.GetComponentsInChildren<Renderer>())
+            {
+                if (part is not MeshRenderer || part.transform.IsChildOf(roomProps)) continue;
+                if (shell != null && part.transform.IsChildOf(shell)) continue;
+                Bounds b = part.bounds;
+                // Floors, walls and ceilings are too wide; lanterns hang above heads; rugs, bells and notes are flat or small.
+                if (b.size.x > 6 || b.size.z > 6 || b.min.y > floor + 1.5f || b.max.y < floor + .15f) continue;
+                if (Mathf.Max(b.size.x, b.size.z) < .55f) continue;
+                bool character = false;
+                foreach (Transform body in characters)
+                    if (body != null && part.transform.IsChildOf(body)) { character = true; break; }
+                if (!character) furniture.Add(part);
+            }
+        }
+
+        private bool NpcBlocked(Vector3 p, float radius) => Blocked(p, radius) || FurnitureClearance(p) < radius;
+
+        // Ground distance from p to the nearest furniture mesh box (0 inside one).
+        private float FurnitureClearance(Vector3 p)
+        {
+            float nearest = float.MaxValue;
+            foreach (Renderer part in furniture)
+            {
+                if (part == null || !part.enabled || !part.gameObject.activeInHierarchy) continue;
+                Bounds local = part.localBounds;
+                Transform t = part.transform;
+                Vector3 q = t.InverseTransformPoint(new Vector3(p.x, part.bounds.center.y, p.z));
+                Vector3 closest = t.TransformPoint(Vector3.Max(local.min, Vector3.Min(local.max, q)));
+                nearest = Mathf.Min(nearest, Flat(closest - p).magnitude);
+            }
+            return nearest;
+        }
+
+        // How far a walking character keeps from furniture: half the width of their model as it looks
+        // (a fluffy sheep is much wider than its capsule), measured once while they stand still.
+        private readonly Dictionary<Transform, float> bodyRadii = new();
+
+        private float BodyRadius(Transform body)
+        {
+            if (body == null) return .22f;
+            if (bodyRadii.TryGetValue(body, out float radius)) return radius;
+            radius = .22f;
+            foreach (Renderer part in body.GetComponentsInChildren<Renderer>())
+            {
+                Vector3 extents = part.bounds.extents;
+                radius = Mathf.Max(radius, Mathf.Min(extents.x, extents.z));
+            }
+            return bodyRadii[body] = Mathf.Min(radius, .8f);
         }
 
         private Spot Nearest()
@@ -1624,7 +1775,16 @@ namespace BreadPrototype
             return nearest;
         }
 
-        private void Interact() => Nearest()?.Action();
+        private void Interact()
+        {
+            Spot spot = Nearest();
+            if (spot == null) return;
+            spot.Action();
+            // Only a talk counts (a nearby shop door doesn't). The NPC standing there reacts; one that keeps
+            // greeting stops once the talk, and any shop it leads to, is over.
+            if (mode is ScreenMode.Dialogue or ScreenMode.Shop)
+                NpcGreeter.Greet(spot.Position, () => mode != ScreenMode.Explore);
+        }
 
         // During a break-in the thief may leave through the vent or simply walk out the front door.
         private void Exit(bool throughPassage)
@@ -2074,7 +2234,14 @@ namespace BreadPrototype
             if (Infiltration && progress.publicVisit)
             {
                 if (guard == null) Show("주인: 잠깐! 작업대는 직원만 쓸 수 있어요.");
-                else if (guestWarningUntil == 0) guestWarningUntil = Now + 3;
+                else if (guestWarningUntil == 0)
+                {
+                    guestWarningUntil = Now + 8;
+                    // The owner first looks up at the noise, then walks over.
+                    approachPath = null;
+                    approachDelay = .4f;
+                    approachSpeed = 0;
+                }
                 return;
             }
             if (!progress.prologue) { Notify("먼저 연습 작업대 위의 편지를 읽어 보세요."); return; }
@@ -2098,19 +2265,253 @@ namespace BreadPrototype
             StartBake();
         }
 
+        // Off-mission the shop's owner strolls along the "평소 동선" points placed under the shop (in order, looping),
+        // pausing at each one. They stop and face the player who comes close, and resume afterwards.
+        private const float StrollSpeed = 1.1f, StrollPause = 1.3f, StrollGreetRange = 1.8f;
+        private Transform stroller;
+        private Vector3[] strollRoute;
+        private int strollNext;
+        private float strollWait, strollStuck;
+
+        private void StartStroll(Transform owner)
+        {
+            Transform path = area.Find("평소 동선");
+            if (path == null || owner == null) return;
+            var points = new List<Vector3>();
+            foreach (Transform point in path)
+                if (point.gameObject.activeSelf) points.Add(Flat(point.position));
+            if (points.Count < 2) return;
+            // The owner walks around the shop; their own capsule must not block their steps.
+            MakeMover(owner);
+            stroller = owner;
+            strollRoute = points.ToArray();
+            // Always start the walk at 지점 1, then go round in order.
+            strollNext = 0;
+            strollPath = null;
+            strollWait = StrollPause;
+            strollStuck = 0;
+        }
+
+        // Points of a walk between two route points, found around the furniture.
+        private sealed class WalkPath
+        {
+            public List<Vector3> Points;
+            public int Index;
+            public Vector3 Goal;
+        }
+
+        private WalkPath strollPath;
+
+        // The next corner to head for on the way to goal; the way is (re)planned when the goal changes.
+        private Vector3 Waypoint(ref WalkPath path, Vector3 from, Vector3 goal, float radius)
+        {
+            if (path == null || Flat(path.Goal - goal).sqrMagnitude > .01f)
+                path = new WalkPath { Points = FindPath(from, goal, radius) ?? new List<Vector3> { goal }, Goal = goal };
+            while (path.Index < path.Points.Count - 1 && Flat(path.Points[path.Index] - from).sqrMagnitude < .04f)
+                path.Index++;
+            return path.Points[path.Index];
+        }
+
+        private void UpdateStroll(float dt)
+        {
+            if (strollRoute == null || stroller == null || guestWarningUntil != 0) return;
+            Vector3 toHero = Flat(hero.position - stroller.position);
+            if (toHero.sqrMagnitude < StrollGreetRange * StrollGreetRange)
+            {
+                if (toHero.sqrMagnitude > .01f)
+                    stroller.rotation = Quaternion.RotateTowards(stroller.rotation, Quaternion.LookRotation(toHero), 360 * dt);
+                return;
+            }
+            if ((strollWait -= dt) > 0) return;
+            Vector3 goal = strollRoute[strollNext];
+            // A point that cannot be reached at all (placed inside furniture) is given up after a while.
+            if (Flat(goal - stroller.position).sqrMagnitude < .04f || strollStuck > 2f)
+            {
+                strollNext = (strollNext + 1) % strollRoute.Length;
+                strollWait = strollStuck > 2f ? 0 : StrollPause;
+                strollStuck = 0;
+                strollPath = null;
+                return;
+            }
+            float radius = BodyRadius(stroller);
+            Vector3 direction = Flat(Waypoint(ref strollPath, stroller.position, goal, radius) - stroller.position);
+            if (direction.sqrMagnitude < 1e-6f) direction = Flat(goal - stroller.position);
+            stroller.rotation = Quaternion.RotateTowards(stroller.rotation, Quaternion.LookRotation(direction), 300 * dt);
+            Vector3 before = stroller.position;
+            stroller.position = Move(before, direction.normalized * Mathf.Min(direction.magnitude, StrollSpeed * dt), radius);
+            if ((stroller.position - before).sqrMagnitude < 1e-6f)
+            {
+                // Stuck on a corner: plan the way again once, then keep trying until the point is given up.
+                if (strollStuck < .6f && strollStuck + dt >= .6f) strollPath = null;
+                strollStuck += dt;
+            }
+            else strollStuck = 0;
+        }
+
+        // The owner walks around the furniture to an open spot in front of the guest, eases to a stop,
+        // turns to face them and only then speaks.
+        private List<Vector3> approachPath;
+        private int approachIndex;
+        private float approachDelay, approachSpeed, approachReplan;
+        private Vector3 approachHero;
+
         private void UpdateGuestOwner(float dt)
         {
             if (guestWarningUntil == 0 || guard == null) return;
-            Vector3 direction = hero.position - guard.position;
-            if (direction.sqrMagnitude <= 1.35f*1.35f || Now >= guestWarningUntil)
+            float radius = BodyRadius(guard);
+            float stop = Mathf.Max(1.6f, radius + HeroRadius + .55f);
+            Vector3 toHero = Flat(hero.position - guard.position);
+            if (approachDelay > 0)
             {
-                if (direction.sqrMagnitude > .01f) guard.rotation = Quaternion.LookRotation(direction);
-                guestWarningUntil = 0;
-                Show(guard.name + ": 잠깐! 작업대에 손대면 안 돼요. 손님은 매장만 둘러봐 주세요.");
+                approachDelay -= dt;
+                TurnTowards(guard, toHero, 420 * dt);
                 return;
             }
-            guard.rotation = Quaternion.LookRotation(direction);
-            guard.position = Move(guard.position,direction.normalized * Mathf.Min(direction.magnitude,2.8f*dt),.22f);
+            bool arrived = toHero.sqrMagnitude <= (stop + .1f) * (stop + .1f);
+            if (!arrived && Now < guestWarningUntil)
+            {
+                // Plan again if the guest has walked off since the last plan.
+                if (approachPath == null || ((approachReplan -= dt) <= 0 && Flat(hero.position - approachHero).sqrMagnitude > 1f))
+                {
+                    approachHero = hero.position;
+                    approachReplan = .5f;
+                    approachPath = ApproachSpot(guard.position, hero.position, stop, radius) is Vector3 spot
+                        ? FindPath(guard.position, spot, radius) : null;
+                    approachIndex = 0;
+                    if (approachPath == null) arrived = true;
+                }
+                if (!arrived)
+                {
+                    while (approachIndex < approachPath.Count && Flat(approachPath[approachIndex] - guard.position).sqrMagnitude < .01f)
+                        approachIndex++;
+                    if (approachIndex >= approachPath.Count) arrived = true;
+                    else
+                    {
+                        Vector3 step = Flat(approachPath[approachIndex] - guard.position);
+                        float left = step.magnitude;
+                        for (int i = approachIndex + 1; i < approachPath.Count; i++)
+                            left += Vector3.Distance(approachPath[i - 1], approachPath[i]);
+                        // Speed up from standing, slow down over the last metre.
+                        approachSpeed = Mathf.Min(Mathf.MoveTowards(approachSpeed, 2.4f, 5f * dt), Mathf.Max(.6f, left * 2f));
+                        TurnTowards(guard, step, 540 * dt);
+                        guard.position = Move(guard.position, step.normalized * Mathf.Min(step.magnitude, approachSpeed * dt), radius);
+                        return;
+                    }
+                }
+            }
+            // Face the guest before speaking.
+            if (toHero.sqrMagnitude > .01f && Quaternion.Angle(guard.rotation, Quaternion.LookRotation(toHero)) > 8 && Now < guestWarningUntil + 1)
+            {
+                TurnTowards(guard, toHero, 420 * dt);
+                return;
+            }
+            guestWarningUntil = 0;
+            approachPath = null;
+            strollPath = null;
+            strollWait = StrollPause;
+            Show(guard.name + ": 잠깐! 작업대에 손대면 안 돼요. 손님은 매장만 둘러봐 주세요.");
+        }
+
+        private static void TurnTowards(Transform body, Vector3 direction, float maxDegrees)
+        {
+            if (direction.sqrMagnitude > .0001f)
+                body.rotation = Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(Flat(direction)), maxDegrees);
+        }
+
+        // An open spot a step away from the guest, on the side nearest the walker, with nothing between them.
+        private Vector3? ApproachSpot(Vector3 walker, Vector3 guest, float distance, float radius)
+        {
+            Vector3? best = null;
+            float bestScore = float.MaxValue;
+            guest.y = area.position.y;
+            for (int i = 0; i < 24; i++)
+            {
+                float a = i * Mathf.PI / 12;
+                Vector3 spot = guest + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * distance;
+                if ((ClampToRoom(spot) - spot).sqrMagnitude > .0001f || NpcBlocked(spot, radius) || BlockedSight(spot, guest)) continue;
+                float score = Flat(spot - walker).magnitude;
+                if (score < bestScore) { bestScore = score; best = spot; }
+            }
+            return best;
+        }
+
+        // Grid search around the furniture (quarter-metre cells), then straightened where the way is clear.
+        private List<Vector3> FindPath(Vector3 from, Vector3 to, float radius)
+        {
+            const float cell = .25f;
+            const int limit = 60;
+            Vector3 origin = new(from.x, area.position.y, from.z);
+            var walkable = new Dictionary<int, bool>();
+            int Key(int x, int z) => (x + limit) * 1000 + z + limit;
+            Vector3 At(int x, int z) => origin + new Vector3(x * cell, 0, z * cell);
+            bool Open(int x, int z)
+            {
+                if (Mathf.Abs(x) > limit || Mathf.Abs(z) > limit) return false;
+                int key = Key(x, z);
+                if (walkable.TryGetValue(key, out bool free)) return free;
+                Vector3 p = At(x, z);
+                free = (x == 0 && z == 0) || ((ClampToRoom(p) - p).sqrMagnitude < .0001f && !NpcBlocked(p, radius));
+                walkable[key] = free;
+                return free;
+            }
+            int gx = Mathf.RoundToInt((to.x - origin.x) / cell), gz = Mathf.RoundToInt((to.z - origin.z) / cell);
+            if (!Open(gx, gz)) return null;
+            var cost = new Dictionary<int, float> { [Key(0, 0)] = 0 };
+            var cameFrom = new Dictionary<int, int>();
+            var open = new List<(int x, int z)> { (0, 0) };
+            var closed = new HashSet<int>();
+            int[] dx = { 1, -1, 0, 0, 1, 1, -1, -1 }, dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
+            bool found = false;
+            for (int searched = 0; searched < 5000 && open.Count > 0; searched++)
+            {
+                int bestIndex = 0;
+                float bestF = float.MaxValue;
+                for (int i = 0; i < open.Count; i++)
+                {
+                    var (ox, oz) = open[i];
+                    float f = cost[Key(ox, oz)] + Mathf.Sqrt((ox - gx) * (ox - gx) + (oz - gz) * (oz - gz));
+                    if (f < bestF) { bestF = f; bestIndex = i; }
+                }
+                var (cx, cz) = open[bestIndex];
+                open.RemoveAt(bestIndex);
+                int current = Key(cx, cz);
+                if (cx == gx && cz == gz) { found = true; break; }
+                if (!closed.Add(current)) continue;
+                for (int d = 0; d < 8; d++)
+                {
+                    int nx = cx + dx[d], nz = cz + dz[d];
+                    if (!Open(nx, nz) || (d >= 4 && (!Open(cx + dx[d], cz) || !Open(cx, cz + dz[d])))) continue;
+                    int next = Key(nx, nz);
+                    float g = cost[current] + (d >= 4 ? 1.414f : 1f);
+                    if (cost.TryGetValue(next, out float known) && known <= g) continue;
+                    cost[next] = g;
+                    cameFrom[next] = current;
+                    open.Add((nx, nz));
+                }
+            }
+            if (!found) return null;
+            var cells = new List<Vector3>();
+            for (int key = Key(gx, gz); ; key = cameFrom[key])
+            {
+                cells.Add(At(key / 1000 - limit, key % 1000 - limit));
+                if (!cameFrom.ContainsKey(key)) break;
+            }
+            cells.Reverse();
+            cells[cells.Count - 1] = new Vector3(to.x, origin.y, to.z);
+            var path = new List<Vector3>();
+            Vector3 anchor = from;
+            for (int i = 1; i < cells.Count; i++)
+                if (!ClearWalk(anchor, cells[i], radius)) { path.Add(cells[i - 1]); anchor = cells[i - 1]; }
+            path.Add(cells[cells.Count - 1]);
+            return path;
+        }
+
+        private bool ClearWalk(Vector3 from, Vector3 to, float radius)
+        {
+            int samples = Mathf.CeilToInt(Vector3.Distance(Flat(from), Flat(to)) / .15f);
+            for (int i = 1; i <= samples; i++)
+                if (NpcBlocked(Vector3.Lerp(from, to, (float)i / samples), radius)) return false;
+            return true;
         }
 
         private int ClueCount()

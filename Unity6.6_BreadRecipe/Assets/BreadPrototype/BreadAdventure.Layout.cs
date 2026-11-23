@@ -91,7 +91,9 @@ namespace BreadPrototype
                 // The furniture an anchor sits under is the station it belongs to.
                 if (anchor.interaction == Interaction.Workbench && bench == null) bench = anchor.point.parent;
                 if (anchor.interaction == Interaction.Book) practiceBench = anchor.point.parent;
-                spots.Add(new Spot(anchor.point.position, label, () => RunInteraction(anchor), clue));
+                // A baker's talk point sits under the baker, who may walk around the shop.
+                Transform follow = anchor.interaction == Interaction.Baker ? anchor.point : null;
+                spots.Add(new Spot(anchor.point.position, label, () => RunInteraction(anchor), clue, follow));
             }
             if (room == Room.Home && Finished && bench != null) MakeResultModel(7);
             guard = layout.patroller;
@@ -103,6 +105,17 @@ namespace BreadPrototype
             patrol = waypoints.ToArray();
             if (patrol.Length < 2) { guard = null; return; }
             ResetGuard();
+        }
+
+        // Whoever runs the shop: the owner who guards it, or the baker whose talk point sits under them.
+        private static Transform StrollerOf(Layout layout)
+        {
+            if (layout == null) return null;
+            if (layout.patroller != null) return layout.patroller;
+            foreach (Anchor anchor in layout.anchors)
+                if (anchor.interaction == Interaction.Baker && anchor.point != null && anchor.point.parent != layout.root)
+                    return anchor.point.parent;
+            return null;
         }
 
         private void RunInteraction(Anchor anchor)
@@ -166,7 +179,119 @@ namespace BreadPrototype
                     Gizmos.color = Color.cyan;
                     Gizmos.DrawWireCube(layout.spawn.position + Vector3.up * .05f, new Vector3(.5f,.1f,.5f));
                 }
+                DrawRouteGizmo(RoutePoints(layout.patrolRoute), new Color(1f,.45f,.3f));
+                if (layout.root != null && layout.root.Find("평소 동선") is Transform stroll)
+                    DrawRouteGizmo(StrollPoints(stroll), new Color(.45f,.95f,.5f));
             }
+        }
+
+        private static void DrawRouteGizmo(Vector3[] route, Color color)
+        {
+            if (route == null) return;
+            Gizmos.color = color;
+            for (int i = 0; i < route.Length; i++)
+            {
+                Gizmos.DrawLine(route[i] + Vector3.up * .1f, route[(i + 1) % route.Length] + Vector3.up * .1f);
+                Gizmos.DrawWireSphere(route[i] + Vector3.up * .1f, .15f);
+            }
+        }
+
+        // Right-click the Bread Adventure header in the Inspector to watch the shop guards walk their patrol routes
+        // (two laps, at their in-game walking speed). In edit mode everyone is put back where they stood afterwards.
+        [ContextMenu("매장 순찰 미리보기")]
+        private void PreviewPatrols()
+        {
+            if (Application.isPlaying || layouts == null) return;
+            var walkers = new List<(Transform body, Vector3[] route, float speed)>();
+            for (int i = 0; i < layouts.Length; i++)
+            {
+                Layout layout = layouts[i];
+                if (layout?.root == null) continue;
+                float speed = i == (int)Room.Baguette ? 1.85f : 2.35f;
+                if (layout.patroller != null && RoutePoints(layout.patrolRoute) is Vector3[] route)
+                    walkers.Add((layout.patroller, route, speed));
+                foreach (RoomSpot spot in layout.root.GetComponentsInChildren<RoomSpot>(true))
+                    if (spot.kind == RoomSpotKind.Patrol && RoutePoints(spot.route) is Vector3[] extra)
+                        walkers.Add((spot.transform, extra, speed));
+            }
+            PreviewRoutes(walkers, 0);
+        }
+
+        // The everyday walk of each shop owner along the "평소 동선" points, with the pause at every point.
+        [ContextMenu("매장 평소 동선 미리보기")]
+        private void PreviewStrolls()
+        {
+            if (Application.isPlaying || layouts == null) return;
+            var walkers = new List<(Transform body, Vector3[] route, float speed)>();
+            foreach (Layout layout in layouts)
+                if (layout?.root != null && StrollerOf(layout) is Transform owner && layout.root.Find("평소 동선") is Transform stroll
+                    && StrollPoints(stroll) is Vector3[] route)
+                    walkers.Add((owner, route, StrollSpeed));
+            PreviewRoutes(walkers, StrollPause);
+        }
+
+        private void PreviewRoutes(List<(Transform body, Vector3[] route, float speed)> walkers, float pause)
+        {
+            if (walkers.Count == 0) return;
+            var rest = new List<(Vector3, Quaternion)>();
+            var laps = new List<float>();
+            foreach (var walker in walkers)
+            {
+                rest.Add((walker.body.position, walker.body.rotation));
+                float lap = 0;
+                for (int k = 0; k < walker.route.Length; k++)
+                    lap += Vector3.Distance(walker.route[k], walker.route[(k + 1) % walker.route.Length]) / walker.speed + pause;
+                laps.Add(lap);
+            }
+            float longest = 0;
+            foreach (float lap in laps) longest = Mathf.Max(longest, 2 * lap);
+            double start = UnityEditor.EditorApplication.timeSinceStartup;
+            void Step()
+            {
+                float t = (float)(UnityEditor.EditorApplication.timeSinceStartup - start);
+                bool done = this == null || t >= longest;
+                for (int w = 0; w < walkers.Count && !done; w++)
+                {
+                    var (body, route, speed) = walkers[w];
+                    if (body == null) continue;
+                    if (t >= 2 * laps[w]) { body.SetPositionAndRotation(rest[w].Item1, rest[w].Item2); continue; }
+                    float along = t % laps[w];
+                    for (int k = 0; k < route.Length; k++)
+                    {
+                        Vector3 a = route[k], b = route[(k + 1) % route.Length];
+                        float walk = Vector3.Distance(a, b) / speed;
+                        if (along > walk + pause) { along -= walk + pause; continue; }
+                        body.position = Vector3.Lerp(a, b, walk > 0 ? Mathf.Clamp01(along / walk) : 1);
+                        if (walk > 0) body.rotation = Quaternion.LookRotation(b - a);
+                        break;
+                    }
+                }
+                if (done)
+                {
+                    for (int w = 0; w < walkers.Count; w++)
+                        if (walkers[w].body != null) walkers[w].body.SetPositionAndRotation(rest[w].Item1, rest[w].Item2);
+                    UnityEditor.EditorApplication.update -= Step;
+                }
+                UnityEditor.SceneView.RepaintAll();
+            }
+            UnityEditor.EditorApplication.update += Step;
+        }
+
+        private static Vector3[] RoutePoints(Transform[] markers)
+        {
+            if (markers == null) return null;
+            var points = new List<Vector3>();
+            foreach (Transform marker in markers)
+                if (marker != null) points.Add(marker.position);
+            return points.Count >= 2 ? points.ToArray() : null;
+        }
+
+        private static Vector3[] StrollPoints(Transform path)
+        {
+            var points = new List<Vector3>();
+            foreach (Transform point in path)
+                if (point.gameObject.activeSelf) points.Add(point.position);
+            return points.Count >= 2 ? points.ToArray() : null;
         }
 
         [ContextMenu("Create editable layout")]
