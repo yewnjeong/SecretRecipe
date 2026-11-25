@@ -175,7 +175,7 @@ namespace BreadPrototype
             var blocks = new List<Rect>();
             foreach (var r in village.GetComponentsInChildren<Renderer>())
             {
-                if (r == b.ground) continue;
+                if (r == b.ground || r.GetComponentInParent<VillageVista>()) continue;
                 Bounds bb = r.bounds;
                 if (bb.size.y > 7f) { blocks.Add(new Rect(r.transform.position.x - 1.4f, r.transform.position.z - 1.4f, 2.8f, 2.8f)); continue; }
                 blocks.Add(new Rect(bb.min.x - 0.3f, bb.min.z - 0.3f, bb.size.x + 0.6f, bb.size.z + 0.6f));
@@ -197,7 +197,10 @@ namespace BreadPrototype
 
             Vector3 gc = b.ground.transform.position, gs = b.ground.transform.lossyScale;
             float minX = gc.x - gs.x * 0.5f, maxX = gc.x + gs.x * 0.5f, minZ = gc.z - gs.z * 0.5f, maxZ = gc.z + gs.z * 0.5f;
-            float y0 = b.ground.bounds.max.y;
+            // the meadow may be rolled into hills (VillageTerrain), so each blade stands on the baked mesh
+            var groundCollider = b.ground.GetComponent<MeshCollider>();
+            float flatTop = gc.y + Mathf.Abs(gs.y) * 0.5f;
+            float Y(float x, float z) => VillageTerrainEditor.Top(groundCollider, new Vector3(x, 0f, z), flatTop);
             var rng = new System.Random(b.seed);
             float R() => (float)rng.NextDouble();
             int na = 0, nt = 0;
@@ -215,7 +218,7 @@ namespace BreadPrototype
                     if (R() > keep || Blocked(qx, qz, 0.7f)) continue;
                     var g = (GameObject)PrefabUtility.InstantiatePrefab(b.animeGrassPrefab, animeRoot);
                     float s = Mathf.Lerp(0.4f, 0.8f, R());
-                    g.transform.SetPositionAndRotation(new Vector3(qx, y0, qz), Quaternion.Euler(0f, R() * 360f, 0f));
+                    g.transform.SetPositionAndRotation(new Vector3(qx, Y(qx, qz), qz), Quaternion.Euler(0f, R() * 360f, 0f));
                     g.transform.localScale = new Vector3(s, s * Mathf.Lerp(0.85f, 1.15f, R()), s);
                     foreach (var mr in g.GetComponentsInChildren<MeshRenderer>())
                     {
@@ -236,7 +239,7 @@ namespace BreadPrototype
                     var g = new GameObject("GrassTuft");
                     g.transform.SetParent(tuftRoot, false);
                     float s = Mathf.Lerp(0.55f, 1.0f, R());
-                    g.transform.SetPositionAndRotation(new Vector3(qx, y0, qz), Quaternion.Euler(0f, R() * 360f, 0f));
+                    g.transform.SetPositionAndRotation(new Vector3(qx, Y(qx, qz), qz), Quaternion.Euler(0f, R() * 360f, 0f));
                     g.transform.localScale = new Vector3(s, s * Mathf.Lerp(0.8f, 1.2f, R()), s);
                     g.AddComponent<MeshFilter>().sharedMesh = b.tuftMesh;
                     var mr = g.AddComponent<MeshRenderer>();

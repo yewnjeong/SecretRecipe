@@ -1245,7 +1245,15 @@ namespace BreadPrototype
             companion = PlantFriend(PetName, progress.activePet, roomProps);
             MakeMover(companion);
             companion.localScale = Vector3.one * .42f;
-            companion.position = hero.position - hero.forward * 1.2f;
+            companion.position = BesideHero();
+        }
+
+        // Just behind the player, standing on whatever ground is there (the village has hills).
+        private Vector3 BesideHero()
+        {
+            Vector3 p = hero.position - hero.forward * 1.2f;
+            p.y = GroundHeight(p, hero.position.y);
+            return p;
         }
 
         private void AdoptPet(int kind, string name)
@@ -1253,7 +1261,7 @@ namespace BreadPrototype
             progress.pets |= 1 << kind;
             progress.petNames[kind] = name;
             progress.petFullness[kind] = 100;
-            Vector3 position = hero.position - hero.forward * 1.2f;
+            Vector3 position = BesideHero();
             VillageWalker wild = walkers.Find(walker => walker.Animal && walker.Index == kind);
             if (wild != null)
             {
@@ -1285,17 +1293,17 @@ namespace BreadPrototype
             if (before >= HungryLevel && fullness < HungryLevel)
                 Notify(Josa(PetName, "이", "가") + " 배고파 보여요. 가방(Tab)에서 밥을 줘요.");
             if (companion == null) return;
-            Vector3 direction = hero.position - companion.position;
+            Vector3 direction = Flat(hero.position - companion.position);
             // A starving pet sits down and waits to be fed.
             if (direction.sqrMagnitude <= 1.5f || fullness <= 0) return;
             companion.rotation = Quaternion.LookRotation(direction);
             if (direction.sqrMagnitude > 49 && fullness >= HungryLevel)
             {
-                companion.position = hero.position - hero.forward * 1.2f;
+                companion.position = BesideHero();
                 return;
             }
             float speed = fullness < HungryLevel ? 2.2f : 5.3f;
-            companion.position = Move(companion.position, direction.normalized * (speed * dt), .15f);
+            companion.position = WalkerStep(companion.position, direction.normalized * (speed * dt), .15f);
         }
 
         private void FeedPet(int kind, bool treat)

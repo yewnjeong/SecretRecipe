@@ -37,6 +37,15 @@ Shader "BreadPrototype/StylizedStream"
         _BankSoftness ("Bank Softness (m)", Range(0.01, 1)) = 0.12
         _BankCenter ("Centre Line Point (world X, Z)", Vector) = (18.2, 0, 0, 0)
         _StreamHalfWidth ("Half Width (m)", Float) = 2.7
+
+        [Header(Segment)]
+        _ClipStart ("Segment Start (world X, Z, normal X, Z) - 0 = off", Vector) = (0, 0, 0, 0)
+        _ClipEnd ("Segment End (world X, Z, normal X, Z) - 0 = off", Vector) = (0, 0, 0, 0)
+
+        [Header(Width Variation)]
+        _WidthVar ("Width Variation (0 = constant)", Range(0, 1)) = 0
+        _WidthPeriod ("Typical Stretch Length (m)", Float) = 40
+        _CalmRect ("Constant-width Area (min X, min Z, max X, max Z)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -72,7 +81,26 @@ Shader "BreadPrototype/StylizedStream"
                 float _BankWave, _BankSoftness;
                 float4 _BankCenter;
                 float _StreamHalfWidth;
+                float4 _ClipStart, _ClipEnd;
+                float _WidthVar, _WidthPeriod;
+                float4 _CalmRect;
             CBUFFER_END
+
+            // Irregular widening and narrowing: waves with unrelated lengths and directions, plus occasional
+            // pools. Keep in sync with VillageVistaEditor.Ctx.WidthFactor (C#), which carves the bed to match.
+            float WidthFactor(float2 wp)
+            {
+                if (_WidthVar <= 0) return 1;
+                float2 p = wp * (40.0 / max(_WidthPeriod, 1.0));
+                float w = 0.38 * sin(p.x * 0.071 + p.y * 0.043 + 0.3) + 0.27 * sin(-p.x * 0.029 + p.y * 0.117 + 2.1)
+                        + 0.15 * sin(p.x * 0.173 - p.y * 0.061 + 4.4) + 0.2 * sin(p.x * 0.011 + p.y * 0.023 + 1.3);
+                float pool = smoothstep(0.35, 0.8, 0.6 * sin(p.x * 0.037 - p.y * 0.089 + 5.2) + 0.4 * sin(p.x * 0.131 + p.y * 0.053 + 0.7));
+                float f = w * 0.55 + pool * 0.7;
+                // keep the stretch next to the village as it is, so it meets the village stream
+                float2 o = max(max(_CalmRect.xy - wp, wp - _CalmRect.zw), 0);
+                float calm = any(_CalmRect != 0) ? smoothstep(0.0, 15.0, length(o)) : 1.0;
+                return max(0.35, 1.0 + _WidthVar * f * calm);
+            }
 
             // 0..1 wobble along the stream; side 0/1 gets a different phase so the banks don't mirror.
             // Keep in sync with StreamBank.Inset (C#) which places rocks and grass on this line.
@@ -108,6 +136,9 @@ Shader "BreadPrototype/StylizedStream"
                 float2 flow = normalize(_FlowDir.xy + 1e-5);
                 float2 side = float2(-flow.y, flow.x);
                 float2 wp = i.positionWS.xz;
+                // a bent river is built from straight pieces cut at the joints (mitred, so no gap or overlap)
+                if (any(_ClipStart.zw != 0)) clip(dot(wp - _ClipStart.xy, _ClipStart.zw));
+                if (any(_ClipEnd.zw != 0)) clip(dot(_ClipEnd.xy - wp, _ClipEnd.zw));
                 // stream-space coords: x across, y along the flow (texture is painted with dabs stretched across)
                 float2 sp = float2(dot(wp, side), dot(wp, flow));
                 float t = _Time.y * _FlowSpeed;
@@ -119,7 +150,7 @@ Shader "BreadPrototype/StylizedStream"
 
                 // natural bank, measured in world space from the material's centre line so it never depends on
                 // the object transform / UVs (GPU Resident Drawer and batching change those at play time)
-                float halfW = _StreamHalfWidth;
+                float halfW = _StreamHalfWidth * WidthFactor(wp);
                 float off = dot(wp - _BankCenter.xy, side);          // + = east bank for the default flow
                 half across = saturate(abs(off) / halfW);           // 0 centre .. 1 straight mesh edge
                 float bankSide = off > 0 ? 0.0 : 1.0;
