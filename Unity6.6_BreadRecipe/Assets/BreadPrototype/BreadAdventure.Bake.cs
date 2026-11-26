@@ -899,49 +899,6 @@ namespace BreadPrototype
             else if (MenuButton("menu_btn_rose", new Rect(438, 377, 404, 47), "처음부터 다시 시작")) mode = ScreenMode.Restart;
         }
 
-        private void DrawRestart()
-        {
-            if (bakeTitle == null) SetupBakeStyles();
-            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("restart_panel", new Rect(286, 202, 708, 289));
-            GUI.Label(new Rect(318, 230, 644, 45), "처음부터 다시 시작할까요?", menuTitle);
-            GUI.Label(new Rect(316, 332, 648, 29), "현재 이야기 진행, 소품, 펫과 레시피 기록이 초기화돼요.", menuDescription);
-            if (MenuButton("menu_btn_green", new Rect(318, 395, 210, 47), "취소")) mode = ScreenMode.Pause;
-            else if (MenuButton("menu_btn_rose", new Rect(730, 395, 230, 47), "처음부터 시작")) RestartStory();
-        }
-
-        // Opening name screens, drawn from the Figma page "전체 UI · 메뉴" (panel 900x414 at 190,141).
-        private static Rect N(float x, float y, float w, float h) => new(190 + x, 141 + y, w, h);
-
-        private void DrawNaming(float scale, Vector2 padding)
-        {
-            if (bakeTitle == null) SetupBakeStyles();
-            bool shopStep = nameField == 1;
-            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("name_panel", N(-2, -2, 904, 418));
-            GUI.Label(N(42, 31, 816, 56), shopStep ? $"와, {nameInputs[0]}! 좋은 이름이네요." : "반가워요!", shopStep ? nameTitleShop : nameTitle);
-            GUI.Label(N(50, 116, 800, 31), shopStep ? "이제 오래 비어 있던 이 빵집의 이름을 지어 볼까요?" : "오래 비어 있던 작은 빵집에 새 주인이 찾아왔어요.", nameSubtitle);
-            GUI.Label(N(82, 184, 736, 33), shopStep ? "가게 이름" : "내 이름", nameLabel);
-            Art("name_input", N(80, 219, 740, 68));
-            string typed = nameInputs[nameField] + imeComposition;
-            bool caret = Mathf.Repeat(Now, 1) < .55f;
-            GUI.Label(N(101, 234, 564, 35), typed + (caret ? "_" : ""), nameText);
-            GUI.Label(N(633, 236, 168, 33), $"{nameInputs[nameField].Length} / {NameLimit}", nameCount);
-            Keyboard.current?.SetIMECursorPosition(padding + N(101, 287, 0, 0).position * scale);
-            // Figma styles the first step's button as secondary and the shop step's as the main call to action.
-            Rect button = shopStep ? N(664, 325, 186, 54) : N(663, 325, 187, 54);
-            GUI.enabled = nameInputs[nameField].Trim().Length > 0;
-            bool hovered = GUI.enabled && button.Contains(pointer);
-            Color previous = GUI.color;
-            GUI.color = !GUI.enabled ? new Color(1, 1, 1, .6f) : hovered ? new Color(1, .96f, .9f) : Color.white;
-            Art(shopStep ? "name_btn_on" : "name_btn_off", button);
-            GUI.color = previous;
-            GUI.Label(N(665, 335, 182, 33), shopStep ? "시작하기 [Enter]" : "다음 [Enter]", nameButton);
-            bool confirm = Clicked(button, hovered);
-            GUI.enabled = true;
-            if (confirm) ConfirmNaming();
-        }
-
         // Cafe fold lesson, drawn from the Figma page "전체 UI · 구름카페 버터 층 접기" (panel 840x476 at 220,122).
         private static readonly Vector2 FoldOrigin = new(220, 122);
         private static readonly string[] FoldSteps = { "버터 올리기", "왼쪽 접기", "오른쪽 접기", "밀대 3겹", "밀대 9겹", "완성 27겹" };

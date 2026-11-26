@@ -113,23 +113,6 @@ namespace BreadPrototype
             return albumTextures[path] = texture;
         }
 
-        private void DrawPhotoMode()
-        {
-            if (photoCapturing) return;
-            if (Now < photoFlashUntil)
-                Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(1, 1, 1, Mathf.InverseLerp(photoFlashUntil, photoFlashUntil - .25f, Now) * .85f));
-            Panel(new Rect(22, 22, 220, 50));
-            Label(42, 30, 190, 34, "사진 모드", textStyle);
-            Panel(new Rect(190, 652, 900, 44));
-            Label(206, 658, 870, 32, cameraReleased ? "게임 화면을 클릭해 카메라 조작 재개"
-                : "마우스  회전     휠  확대·축소     WASD  구도 이동     F2  찰칵     Esc  나가기", smallStyle);
-            if (Now < noticeUntil)
-            {
-                Panel(new Rect(381, 583, 518, 50));
-                Label(394, 589, 492, 38, notice, centeredStyle);
-            }
-        }
-
         private void DrawAlbum()
         {
             DrawNotebook();

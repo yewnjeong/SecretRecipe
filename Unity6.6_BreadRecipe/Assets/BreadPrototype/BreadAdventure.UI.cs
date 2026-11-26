@@ -167,35 +167,6 @@ namespace BreadPrototype
             petCandidate = -1;
         }
 
-        private void NameField(Rect rect, int index, string caption, float scale, Vector2 padding)
-        {
-            bool focused = nameField == index;
-            if (pointerDown && rect.Contains(pointer)) nameField = index;
-            Label(rect.x, rect.y - 30, rect.width, 26, caption, smallStyle);
-            Fill(rect, focused ? Color.white : C("#F6E8D2"));
-            Fill(new Rect(rect.x, rect.yMax - 3, rect.width, 3), focused ? Gold : C("#DED3C3"));
-            string shown = nameInputs[index] + (focused ? imeComposition : "");
-            bool caret = focused && Mathf.Repeat(Now, 1) < .55f;
-            Label(rect.x + 16, rect.y, rect.width - 32, rect.height, shown + (caret ? "|" : ""), textStyle);
-            if (shown.Length == 0 && !focused)
-                Label(rect.x + 16, rect.y, rect.width - 32, rect.height, $"최대 {NameLimit}글자", smallStyle);
-            if (focused)
-                Keyboard.current?.SetIMECursorPosition(padding + new Vector2(rect.x + 16, rect.yMax) * scale);
-        }
-
-        private void DrawPetNaming(float scale, Vector2 padding)
-        {
-            string kind = petCandidate >= 0 ? PetKinds[petCandidate] : "식물 친구";
-            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.2f, .14f, .18f, .4f));
-            Panel(new Rect(330, 190, 620, 340));
-            Label(366, 212, 550, 50, "새 친구가 생겼어요!", titleStyle);
-            Label(366, 264, 550, 52, $"빵 냄새를 따라온 {Josa(kind, "이", "가")} 곁에 머물고 싶어 해요. 이름을 지어 주세요.", smallStyle);
-            NameField(new Rect(366, 370, 548, 54), 0, kind + " 이름", scale, padding);
-            GUI.enabled = nameInputs[0].Trim().Length > 0;
-            if (Button(new Rect(734, 464, 180, 46), "이름 짓기", Gold)) ConfirmPetName();
-            GUI.enabled = true;
-        }
-
         private static void Fill(Rect rect, Color color)
         {
             Color previous = GUI.color;
