@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI 배치 편집기</title>
+<style>
+@font-face { font-family: "Gaegu"; font-weight: 700; src: url("fonts/Gaegu-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Gaegu"; font-weight: 400; src: url("fonts/Gaegu-Regular.ttf") format("truetype"); }
+:root {
+  --bg: #f4f1ec; --panel: #ffffff; --line: #e2dcd2; --ink: #2d2622; --muted: #857a70;
+  --accent: #d9822b; --accent-soft: #fbe9d6; --sel: #1f7aff; --danger: #c4473a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 13px/1.4 "Malgun Gothic", system-ui, sans-serif; color: var(--ink); background: var(--bg);
+  display: grid; grid-template: 48px 1fr 26px / 210px 1fr 300px; grid-template-areas: "top top top" "left stage right" "foot foot foot"; }
+header { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 15px; margin: 0 12px 0 0; white-space: nowrap; }
+header .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+header .grow { flex: 1; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--accent-soft); border-color: #e9c49d; }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--danger); }
+button:disabled { opacity: .4; cursor: default; background: #fff; }
+#status { color: var(--muted); min-width: 120px; text-align: right; }
+#status.err { color: var(--danger); font-weight: bold; }
+aside { background: var(--panel); overflow: auto; }
+#left { grid-area: left; border-right: 1px solid var(--line); padding: 10px 8px; }
+#right { grid-area: right; border-left: 1px solid var(--line); padding: 10px; }
+aside h2 { font-size: 12px; color: var(--muted); margin: 6px 4px 6px; font-weight: bold; letter-spacing: .02em; }
+.screen-item { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 7px 10px; margin-bottom: 2px; background: transparent; }
+.screen-item.active { background: var(--accent-soft); font-weight: bold; }
+#stageWrap { grid-area: stage; position: relative; overflow: hidden; display: grid; place-items: center; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden;
+  background: repeating-conic-gradient(#d8d8d8 0 25%, #f2f2f2 0 50%) 0 0 / 24px 24px; box-shadow: 0 6px 30px rgba(0,0,0,.18); user-select: none; }
+#bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+#dim { position: absolute; inset: 0; background: rgb(40,28,36); pointer-events: none; }
+.layer { position: absolute; cursor: move; }
+.layer.locked { cursor: default; }
+.layer img { width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
+.layer.text { display: flex; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.22; }
+#stage.boxes .layer.text { outline: 1px dashed rgba(255,0,140,.55); }
+.layer.underlay { pointer-events: none; }
+#stage.boxes .layer.text.underlay { outline: none; }
+#grid { position: absolute; inset: 0; pointer-events: none; display: none;
+  background-image: linear-gradient(rgba(0,120,255,.28) 1px, transparent 1px), linear-gradient(90deg, rgba(0,120,255,.28) 1px, transparent 1px);
+  background-size: 100px 100px; }
+#stage.grid #grid { display: block; }
+.guide { position: absolute; background: #ff2fa0; pointer-events: none; display: none; }
+#guideV { width: 1px; top: 0; bottom: 0; } #guideH { height: 1px; left: 0; right: 0; }
+#sel { position: absolute; border: 1.5px solid var(--sel); pointer-events: none; display: none; }
+#sel .h { position: absolute; width: 10px; height: 10px; background: #fff; border: 1.5px solid var(--sel); border-radius: 2px; pointer-events: auto; }
+#sel .h[data-h="nw"] { left: -6px; top: -6px; cursor: nwse-resize; } #sel .h[data-h="n"] { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+#sel .h[data-h="ne"] { right: -6px; top: -6px; cursor: nesw-resize; } #sel .h[data-h="e"] { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+#sel .h[data-h="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; } #sel .h[data-h="s"] { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+#sel .h[data-h="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; } #sel .h[data-h="w"] { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+#selLabel { position: absolute; left: -1px; top: -22px; background: var(--sel); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 3px; white-space: nowrap; }
+footer { grid-area: foot; display: flex; gap: 18px; align-items: center; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.layer-row { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.layer-row:hover { background: #f6f2ec; }
+.layer-row.active { background: #e4efff; }
+.layer-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-row .kind { font-size: 10px; color: #fff; background: #9a8c80; border-radius: 3px; padding: 0 4px; }
+.layer-row .kind.t { background: #c77d3a; }
+.layer-row button { padding: 0 5px; border: 0; background: transparent; font-size: 12px; }
+.layer-row .off { opacity: .35; }
+#layers { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; margin-bottom: 10px; }
+.props { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; }
+.props label { color: var(--muted); font-size: 12px; }
+.props input[type=number], .props input[type=text], .props select, .props textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
+.props textarea { min-height: 70px; resize: vertical; font-family: "Malgun Gothic", sans-serif; }
+.row4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.row4 span { font-size: 10px; color: var(--muted); display: block; text-align: center; }
+.btns { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
+.seg { display: flex; } .seg button { border-radius: 0; flex: 1; padding: 4px 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+.note { background: #fff8e8; border: 1px solid #f0dfb4; border-radius: 8px; padding: 8px; color: #7a5a1e; margin: 8px 0; font-size: 12px; }
+.empty { color: var(--muted); padding: 8px 4px; }
+#assetMenu { position: absolute; top: 44px; z-index: 10; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 6px; display: none; grid-template-columns: repeat(3, 110px); gap: 6px; max-height: 70vh; overflow: auto; }
+#assetMenu.open { display: grid; }
+#assetMenu button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; height: auto; }
+#assetMenu img { width: 96px; height: 64px; object-fit: contain; background: repeating-conic-gradient(#e8e8e8 0 25%, #fff 0 50%) 0 0/12px 12px; }
+#assetMenu small { font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>UI 배치 편집기</h1>
+  <button id="undo" title="Ctrl+Z">↶ 실행 취소</button>
+  <button id="redo" title="Ctrl+Y">↷ 다시 실행</button>
+  <span class="sep"></span>
+  <button id="addText">＋ 글자</button>
+  <span style="position:relative"><button id="addImage">＋ 이미지</button><div id="assetMenu"></div></span>
+  <span class="sep"></span>
+  <button id="tGrid" class="on">격자</button>
+  <button id="tSnap" class="on">자석</button>
+  <button id="tBoxes" class="on">글자 상자</button>
+  <span class="grow"></span>
+  <span id="status">불러오는 중…</span>
+  <button id="save" title="Ctrl+S">저장</button>
+</header>
+
+<aside id="left">
+  <h2>화면</h2>
+  <div id="screens"></div>
+</aside>
+
+<main id="stageWrap">
+  <div id="stage" class="grid boxes">
+    <img id="bg" alt="">
+    <div id="dim"></div>
+    <div id="layerHost"></div>
+    <div id="grid"></div>
+    <div class="guide" id="guideV"></div><div class="guide" id="guideH"></div>
+    <div id="sel"><div id="selLabel"></div>
+      <div class="h" data-h="nw"></div><div class="h" data-h="n"></div><div class="h" data-h="ne"></div><div class="h" data-h="e"></div>
+      <div class="h" data-h="se"></div><div class="h" data-h="s"></div><div class="h" data-h="sw"></div><div class="h" data-h="w"></div>
+    </div>
+  </div>
+</main>
+
+<aside id="right">
+  <h2>화면 설정</h2>
+  <div class="props">
+    <label>배경</label>
+    <select id="scrBg"><option value="village">마을 (플레이 화면)</option><option value="village_dialogue">마을 (대화 중)</option><option value="none">없음 (체크무늬)</option></select>
+    <label>어둡게</label>
+    <input id="scrDim" type="range" min="0" max="0.8" step="0.05">
+    <label>함께 보일 화면</label>
+    <select id="scrUnder"></select>
+  </div>
+  <div id="underNote"></div>
+  <div id="scrNote"></div>
+  <h2>레이어 <small style="font-weight:normal">(위쪽이 앞)</small></h2>
+  <div id="layers"></div>
+  <h2 id="propTitle">속성</h2>
+  <div id="props"></div>
+</aside>
+
+<footer>
+  <span id="cursor">x –  y –</span>
+  <span>드래그: 이동 · 모서리: 크기 · 방향키: 1px (Shift 10px) · Delete: 삭제 · Ctrl+D: 복제 · 더블클릭: 글자 수정 · 이미지 크기 조절 시 Shift: 비율 풀기</span>
+</footer>
+
+<script>
+const W = 1280, H = 720;
+const FONTS = { bold: ['Gaegu', 700], regular: ['Gaegu', 400], gothic: ['"Malgun Gothic", sans-serif', 400], gothicBold: ['"Malgun Gothic", sans-serif', 700] };
+const FONT_LABELS = { bold: '개구 굵게', regular: '개구 보통', gothic: '맑은 고딕', gothicBold: '맑은 고딕 굵게' };
+const BACKGROUNDS = { village: 'assets/backgrounds/village.png', village_dialogue: 'assets/backgrounds/village_dialogue.png', none: '' };
+
+let layout, manifest, screenIndex = 0, selectedId = null;
+let undoStack = [], redoStack = [], saveTimer = null, dirty = false;
+// Version of layout.json this window last loaded or saved; kept outside `layout` so undo can't rewind it.
+let rev = 0, conflict = false;
+const opts = { grid: true, snap: true, boxes: true };
+const $ = id => document.getElementById(id);
+const stage = $('stage'), host = $('layerHost');
+const screen = () => layout.screens[screenIndex];
+const selected = () => screen().layers.find(l => l.id === selectedId) || null;
+let scale = 1;
+
+// ---------- load / save ----------
+async function load() {
+  const [l, m] = await Promise.all([fetch('layout.json').then(r => r.json()), fetch('assets/manifest.json').then(r => r.json())]);
+  layout = l; manifest = m; rev = l.rev || 0;
+  try { const s = +localStorage.getItem('uiEditor.screen'); if (s >= 0 && s < layout.screens.length) screenIndex = s; } catch {}
+  buildAssetMenu(); renderAll(); setStatus('불러옴');
+}
+
+function snapshot() { return JSON.stringify(layout); }
+function commit(before) {
+  if (before === snapshot()) return;
+  undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
+  redoStack = []; markDirty();
+}
+function change(fn) { const before = snapshot(); fn(); commit(before); renderAll(); }
+const CONFLICT_MSG = '다른 창에서 먼저 저장됐어요. 새로 고침(F5) 후 다시 수정해 주세요 — 이 창의 변경은 저장되지 않았어요';
+// Saves go out one at a time: a change made while a save is on its way is sent right after it,
+// with the rev that save returned (two overlapping saves used to collide on the server).
+let saving = false, edits = 0;
+function markDirty() {
+  dirty = true; edits++; updateUndo(); clearTimeout(saveTimer);
+  if (conflict) { setStatus(CONFLICT_MSG, true); return; }
+  setStatus('저장 대기…'); saveTimer = setTimeout(save, 700);
+}
+async function save() {
+  clearTimeout(saveTimer);
+  if (conflict) { setStatus(CONFLICT_MSG, true); return; }
+  if (saving) return;
+  if (!dirty) { setStatus('저장됨'); return; }
+  saving = true; setStatus('저장 중…');
+  const sentEdits = edits;
+  try {
+    const r = await fetch('api/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...layout, rev }) });
+    if (r.status === 409) { conflict = true; setStatus(CONFLICT_MSG, true); return; }
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(); rev = j.rev;
+    if (edits === sentEdits) { dirty = false; setStatus('저장됨 ' + j.savedAt); }
+  } catch (e) { setStatus('저장 실패 — 서버가 켜져 있는지 확인해 주세요', true); }
+  finally {
+    saving = false;
+    if (dirty && !conflict) saveTimer = setTimeout(save, 300);
+  }
+}
+function setStatus(t, err) { const s = $('status'); s.textContent = t; s.classList.toggle('err', !!err); }
+function updateUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
+function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); layout = JSON.parse(undoStack.pop()); fixSelection(); renderAll(); markDirty(); }
+function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); layout = JSON.parse(redoStack.pop()); fixSelection(); renderAll(); markDirty(); }
+function fixSelection() { if (!selected()) selectedId = null; }
+window.addEventListener('beforeunload', e => { if (dirty) { save(); e.preventDefault(); } });
+
+// ---------- rendering ----------
+function renderAll() { renderScreens(); renderStage(); renderLayers(); renderProps(); updateUndo(); }
+
+function renderScreens() {
+  $('screens').innerHTML = '';
+  layout.screens.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'screen-item' + (i === screenIndex ? ' active' : '');
+    b.textContent = s.title;
+    b.onclick = () => { screenIndex = i; selectedId = null; try { localStorage.setItem('uiEditor.screen', i); } catch {} renderAll(); };
+    $('screens').appendChild(b);
+  });
+}
+
+function applyLayerStyle(el, l) {
+  el.style.left = l.x + 'px'; el.style.top = l.y + 'px'; el.style.width = l.w + 'px'; el.style.height = l.h + 'px';
+  el.style.opacity = l.opacity ?? 1;
+  el.style.display = l.hidden ? 'none' : '';
+  el.classList.toggle('locked', !!l.locked);
+  if (l.type === 'image') {
+    el.firstChild.style.transform = l.flipX ? 'scaleX(-1)' : '';
+  } else {
+    const [fam, weight] = FONTS[l.font] || FONTS.bold;
+    el.style.fontFamily = fam; el.style.fontWeight = weight; el.style.fontSize = l.size + 'px'; el.style.color = l.color;
+    el.style.textAlign = l.align;
+    el.style.justifyContent = { left: 'flex-start', center: 'center', right: 'flex-end' }[l.align];
+    el.style.alignItems = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[l.valign || 'middle'];
+    el.firstChild.textContent = l.text;
+  }
+}
+
+function renderStage() {
+  const s = screen();
+  const src = BACKGROUNDS[s.background] || '';
+  $('bg').style.display = src ? '' : 'none'; if (src && !$('bg').src.endsWith(src)) $('bg').src = src;
+  $('dim').style.opacity = s.dim || 0;
+  stage.classList.toggle('grid', opts.grid); stage.classList.toggle('boxes', opts.boxes);
+  host.innerHTML = '';
+  // Another screen that stays visible underneath this one in the game (e.g. the HUD during dialogue).
+  // Its layers are shown read-only; edit them on their own screen.
+  const under = s.underlay && layout.screens.find(x => x.key === s.underlay && x !== s);
+  if (under) for (const l of under.layers) {
+    if (l.exploreOnly) continue;
+    const el = makeLayerEl(l); el.classList.add('underlay'); host.appendChild(el);
+  }
+  for (const l of s.layers) {
+    const el = makeLayerEl(l);
+    el.addEventListener('pointerdown', e => startDrag(e, l.id, null));
+    el.addEventListener('dblclick', () => { if (l.type === 'text') { select(l.id); setTimeout(() => $('pText')?.focus(), 0); } });
+    host.appendChild(el);
+  }
+  renderSelection();
+}
+
+function makeLayerEl(l) {
+  const el = document.createElement('div');
+  el.className = 'layer ' + l.type; el.dataset.id = l.id;
+  if (l.type === 'image') { const img = document.createElement('img'); img.src = manifest[l.asset]?.file || ''; img.draggable = false; el.appendChild(img); }
+  else el.appendChild(document.createElement('span'));
+  applyLayerStyle(el, l);
+  return el;
+}
+
+function renderSelection() {
+  const l = selected(), sel = $('sel');
+  if (!l || l.hidden) { sel.style.display = 'none'; return; }
+  sel.style.display = 'block';
+  sel.style.left = l.x + 'px'; sel.style.top = l.y + 'px'; sel.style.width = l.w + 'px'; sel.style.height = l.h + 'px';
+  sel.style.borderWidth = (1.5 / scale) + 'px';
+  sel.querySelectorAll('.h').forEach(h => { h.style.display = l.locked ? 'none' : ''; h.style.transform = `scale(${1 / scale})`; });
+  $('selLabel').textContent = `${l.name}  ${Math.round(l.x)}, ${Math.round(l.y)}  ${Math.round(l.w)}×${Math.round(l.h)}`;
+  $('selLabel').style.transform = `scale(${1 / scale})`; $('selLabel').style.transformOrigin = '0 100%';
+}
+
+function renderLayers() {
+  const s = screen(), box = $('layers');
+  box.innerHTML = '';
+  if (!s.layers.length) { box.innerHTML = '<div class="empty">레이어가 없어요.</div>'; }
+  [...s.layers].reverse().forEach(l => {
+    const row = document.createElement('div');
+    row.className = 'layer-row' + (l.id === selectedId ? ' active' : '');
+    row.innerHTML = `<span class="kind ${l.type === 'text' ? 't' : ''}">${l.type === 'text' ? '글자' : '그림'}</span><span class="nm"></span>
+      <button title="보이기/숨기기" class="${l.hidden ? 'off' : ''}">👁</button><button title="잠금" class="${l.locked ? '' : 'off'}">🔒</button>`;
+    row.querySelector('.nm').textContent = l.name;
+    const [eye, lock] = row.querySelectorAll('button');
+    eye.onclick = e => { e.stopPropagation(); change(() => l.hidden = !l.hidden); };
+    lock.onclick = e => { e.stopPropagation(); change(() => l.locked = !l.locked); };
+    row.onclick = () => select(l.id);
+    box.appendChild(row);
+  });
+  $('scrBg').value = s.background || 'none';
+  $('scrDim').value = s.dim || 0;
+  $('scrUnder').innerHTML = '<option value="">없음</option>' + layout.screens.filter(x => x !== s).map(x => `<option value="${x.key}">${x.title}</option>`).join('');
+  $('scrUnder').value = s.underlay || '';
+  const under = s.underlay && layout.screens.find(x => x.key === s.underlay);
+  $('underNote').innerHTML = under ? '<div class="note"></div>' : '';
+  if (under) $('underNote').firstChild.textContent = `'${under.title}' 요소가 아래에 함께 보여요. 그 요소는 '${under.title}' 화면에서 고치면 여기도 같이 바뀌어요.`;
+  $('scrNote').innerHTML = s.note ? `<div class="note"></div>` : '';
+  if (s.note) $('scrNote').firstChild.textContent = s.note;
+}
+
+function num(id, label, value) { return `<div><input type="number" id="${id}" value="${Math.round(value * 10) / 10}"><span>${label}</span></div>`; }
+
+function renderProps() {
+  const l = selected(), p = $('props');
+  if (!l) { $('propTitle').textContent = '속성'; p.innerHTML = '<div class="empty">화면에서 요소를 클릭하면 여기서 자세히 바꿀 수 있어요.</div>'; return; }
+  $('propTitle').textContent = l.type === 'text' ? '글자 속성' : '그림 속성';
+  let html = `<div class="props">
+    <label>이름</label><input type="text" id="pName">
+    <label>위치·크기</label><div class="row4">${num('pX', 'X', l.x)}${num('pY', 'Y', l.y)}${num('pW', '너비', l.w)}${num('pH', '높이', l.h)}</div>`;
+  if (l.type === 'text') {
+    html += `<label>내용</label><textarea id="pText"></textarea>
+      <label>글꼴</label><select id="pFont">${Object.entries(FONT_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <label>글자 크기</label><input type="number" id="pSize" min="6" max="200" value="${l.size}">
+      <label>색</label><div style="display:flex;gap:6px"><input type="color" id="pColor" value="${l.color}"><input type="text" id="pColorHex" value="${l.color}" style="flex:1"></div>
+      <label>가로 정렬</label><div class="seg" id="pAlign">${['left', 'center', 'right'].map(a => `<button data-v="${a}" class="${l.align === a ? 'on' : ''}">${{ left: '왼쪽', center: '가운데', right: '오른쪽' }[a]}</button>`).join('')}</div>
+      <label>세로 정렬</label><div class="seg" id="pValign">${['top', 'middle', 'bottom'].map(a => `<button data-v="${a}" class="${(l.valign || 'middle') === a ? 'on' : ''}">${{ top: '위', middle: '가운데', bottom: '아래' }[a]}</button>`).join('')}</div>`;
+  } else {
+    const a = manifest[l.asset];
+    html += `<label>이미지</label><select id="pAsset">${Object.entries(manifest).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+      <label>배율</label><div style="display:flex;gap:6px;align-items:center"><input type="number" id="pScale" step="1" value="${Math.round(l.w / a.w * 100)}"><span>%</span></div>
+      <label>좌우 반전</label><div><input type="checkbox" id="pFlip" ${l.flipX ? 'checked' : ''}></div>
+      <div class="btns"><button id="pRatio">원본 비율로</button><button id="pOrig">원본 위치·크기로</button></div>`;
+  }
+  html += `<label>투명도</label><input type="range" id="pOpacity" min="0" max="1" step="0.05" value="${l.opacity ?? 1}">
+    <label>이 화면에서만</label><label style="color:inherit;display:flex;gap:6px;align-items:center"><input type="checkbox" id="pExploreOnly" ${l.exploreOnly ? 'checked' : ''}> 다른 화면 아래에 깔릴 땐 숨김</label>
+    <div class="btns"><button id="pCenterX">가로 가운데</button><button id="pCenterY">세로 가운데</button>
+    <button id="pFront">맨 앞으로</button><button id="pUp">앞으로</button><button id="pDown">뒤로</button><button id="pBack">맨 뒤로</button>
+    <button id="pDup">복제</button><button id="pDel" class="danger">삭제</button></div></div>`;
+  p.innerHTML = html;
+  $('pName').value = l.name;
+  bindInput('pName', v => l.name = v, false);
+  for (const [id, key] of [['pX', 'x'], ['pY', 'y'], ['pW', 'w'], ['pH', 'h']]) bindInput(id, v => l[key] = +v);
+  if (l.type === 'text') {
+    $('pText').value = l.text; $('pFont').value = l.font;
+    bindInput('pText', v => l.text = v, false); bindInput('pSize', v => l.size = +v);
+    $('pFont').onchange = e => change(() => l.font = e.target.value);
+    $('pColor').oninput = e => { l.color = e.target.value; $('pColorHex').value = l.color; refreshLayer(l); };
+    $('pColor').onchange = e => change(() => l.color = e.target.value);
+    $('pColorHex').onchange = e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) change(() => l.color = e.target.value); };
+    $('pAlign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.align = v); };
+    $('pValign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.valign = v); };
+  } else {
+    $('pAsset').value = l.asset;
+    $('pAsset').onchange = e => change(() => { const a = manifest[e.target.value]; l.asset = e.target.value; l.h = Math.round(l.w * a.h / a.w); });
+    $('pScale').onchange = e => change(() => { const a = manifest[l.asset], k = +e.target.value / 100; const cx = l.x + l.w / 2, cy = l.y + l.h / 2; l.w = Math.round(a.w * k); l.h = Math.round(a.h * k); l.x = Math.round(cx - l.w / 2); l.y = Math.round(cy - l.h / 2); });
+    $('pFlip').onchange = e => change(() => l.flipX = e.target.checked);
+    $('pRatio').onclick = () => change(() => { const a = manifest[l.asset]; l.h = Math.round(l.w * a.h / a.w); });
+    $('pOrig').onclick = () => change(() => { const a = manifest[l.asset]; Object.assign(l, { x: a.x, y: a.y, w: a.w, h: a.h }); });
+  }
+  $('pOpacity').oninput = e => { l.opacity = +e.target.value; refreshLayer(l); };
+  $('pOpacity').onchange = e => change(() => l.opacity = +e.target.value);
+  $('pExploreOnly').onchange = e => change(() => { if (e.target.checked) l.exploreOnly = true; else delete l.exploreOnly; });
+  $('pCenterX').onclick = () => change(() => l.x = Math.round((W - l.w) / 2));
+  $('pCenterY').onclick = () => change(() => l.y = Math.round((H - l.h) / 2));
+  $('pFront').onclick = () => reorder(l, Infinity); $('pBack').onclick = () => reorder(l, -Infinity);
+  $('pUp').onclick = () => reorder(l, 1); $('pDown').onclick = () => reorder(l, -1);
+  $('pDup').onclick = duplicate; $('pDel').onclick = removeSelected;
+}
+
+// Live-typing inputs update the stage immediately and record one undo step when the field is left.
+function bindInput(id, apply, rerender = true) {
+  const el = $(id); let before = null;
+  el.addEventListener('focus', () => before = snapshot());
+  el.addEventListener('input', () => { apply(el.value); refreshLayer(selected()); });
+  el.addEventListener('change', () => { apply(el.value); if (before) commit(before); before = snapshot(); if (rerender) { renderStage(); } else { renderLayers(); refreshLayer(selected()); } });
+}
+function refreshLayer(l) { if (!l) return; const el = host.querySelector(`[data-id="${l.id}"]`); if (el) applyLayerStyle(el, l); renderSelection(); }
+function select(id) { selectedId = id; renderLayers(); renderProps(); renderSelection(); }
+
+function reorder(l, step) {
+  change(() => {
+    const arr = screen().layers, i = arr.indexOf(l); arr.splice(i, 1);
+    const j = step === Infinity ? arr.length : step === -Infinity ? 0 : Math.max(0, Math.min(arr.length, i + step));
+    arr.splice(j, 0, l);
+  });
+}
+function newId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function duplicate() {
+  const l = selected(); if (!l) return;
+  const copy = { ...JSON.parse(JSON.stringify(l)), id: newId(l.type === 'text' ? 't' : 'i'), name: l.name + ' 복사', x: l.x + 16, y: l.y + 16, locked: false };
+  change(() => screen().layers.splice(screen().layers.indexOf(l) + 1, 0, copy)); select(copy.id);
+}
+function removeSelected() { const l = selected(); if (!l) return; change(() => screen().layers.splice(screen().layers.indexOf(l), 1)); selectedId = null; renderAll(); }
+
+// ---------- drag / resize ----------
+let drag = null;
+function stagePoint(e) { const r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; }
+function startDrag(e, id, handle) {
+  if (e.button !== 0) return;
+  const l = screen().layers.find(x => x.id === id); if (!l) return;
+  if (selectedId !== id) select(id);
+  if (l.locked) return;
+  e.preventDefault(); e.stopPropagation();
+  drag = { id, handle, start: stagePoint(e), orig: { x: l.x, y: l.y, w: l.w, h: l.h }, before: snapshot(), moved: false };
+  window.addEventListener('pointermove', onDrag); window.addEventListener('pointerup', endDrag, { once: true });
+}
+$('sel').querySelectorAll('.h').forEach(h => h.addEventListener('pointerdown', e => selectedId && startDrag(e, selectedId, h.dataset.h)));
+
+function snapValue(v) { return opts.snap ? Math.round(v / 4) * 4 : Math.round(v); }
+function onDrag(e) {
+  const l = selected(); if (!drag || !l) return;
+  const p = stagePoint(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y, o = drag.orig;
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+  drag.moved = true;
+  let gv = null, gh = null;
+  if (!drag.handle) {
+    l.x = snapValue(o.x + dx); l.y = snapValue(o.y + dy);
+    if (opts.snap) {
+      const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+      if (Math.abs(cx - W / 2) < 6) { l.x = Math.round(W / 2 - l.w / 2); gv = W / 2; }
+      if (Math.abs(cy - H / 2) < 6) { l.y = Math.round(H / 2 - l.h / 2); gh = H / 2; }
+    }
+  } else {
+    const hd = drag.handle; let x = o.x, y = o.y, w = o.w, h = o.h;
+    if (hd.includes('e')) w = o.w + dx; if (hd.includes('s')) h = o.h + dy;
+    if (hd.includes('w')) { w = o.w - dx; x = o.x + dx; } if (hd.includes('n')) { h = o.h - dy; y = o.y + dy; }
+    const keepRatio = l.type === 'image' && !e.shiftKey;
+    if (keepRatio) {
+      const ratio = o.w / o.h;
+      if (hd === 'n' || hd === 's') { w = h * ratio; x = o.x + (o.w - w) / 2; }
+      else if (hd === 'e' || hd === 'w') { h = w / ratio; y = o.y + (o.h - h) / 2; }
+      else { h = w / ratio; if (hd.includes('n')) y = o.y + o.h - h; }
+    }
+    w = Math.max(8, w); h = Math.max(8, h);
+    Object.assign(l, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+  }
+  showGuide('guideV', gv, 'left'); showGuide('guideH', gh, 'top');
+  refreshLayer(l); syncPropNumbers(l);
+}
+function showGuide(id, v, side) { const g = $(id); g.style.display = v == null ? 'none' : 'block'; if (v != null) g.style[side] = v + 'px'; }
+function syncPropNumbers(l) { for (const [id, k] of [['pX', 'x'], ['pY', 'y'], ['pW', 'w'], ['pH', 'h']]) if ($(id)) $(id).value = Math.round(l[k]); if ($('pScale') && l.type === 'image') $('pScale').value = Math.round(l.w / manifest[l.asset].w * 100); }
+function endDrag() {
+  window.removeEventListener('pointermove', onDrag);
+  showGuide('guideV', null); showGuide('guideH', null);
+  if (drag && drag.moved) { commit(drag.before); renderLayers(); }
+  drag = null;
+}
+stage.addEventListener('pointerdown', e => { if (e.target === stage || e.target.id === 'bg' || e.target.id === 'dim' || e.target.id === 'grid') select(null); });
+stage.addEventListener('pointermove', e => { const p = stagePoint(e); $('cursor').textContent = `x ${Math.round(p.x)}  y ${Math.round(p.y)}`; });
+
+// ---------- keyboard ----------
+window.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (typing) return;
+  if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  const l = selected(); if (!l) return;
+  if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); return; }
+  if (e.key === 'Escape') { select(null); return; }
+  const step = e.shiftKey ? 10 : 1, moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+  if (moves[e.key] && !l.locked) { e.preventDefault(); change(() => { l.x += moves[e.key][0]; l.y += moves[e.key][1]; }); }
+});
+
+// ---------- toolbar ----------
+$('undo').onclick = undo; $('redo').onclick = redo; $('save').onclick = save;
+for (const [id, key] of [['tGrid', 'grid'], ['tSnap', 'snap'], ['tBoxes', 'boxes']]) $(id).onclick = () => { opts[key] = !opts[key]; $(id).classList.toggle('on', opts[key]); renderStage(); };
+$('addText').onclick = () => {
+  const l = { id: newId('t'), type: 'text', name: '새 글자', text: '새 글자', x: 540, y: 330, w: 200, h: 60, size: 28, font: 'bold', color: '#3B2A2F', align: 'center', valign: 'middle', opacity: 1, hidden: false, locked: false };
+  change(() => screen().layers.push(l)); select(l.id); setTimeout(() => { $('pText')?.focus(); $('pText')?.select(); }, 0);
+};
+function buildAssetMenu() {
+  const menu = $('assetMenu'); menu.innerHTML = '';
+  for (const [k, a] of Object.entries(manifest)) {
+    const b = document.createElement('button');
+    b.innerHTML = `<img alt=""><small></small>`; b.querySelector('img').src = a.file; b.querySelector('small').textContent = a.label;
+    b.onclick = () => {
+      menu.classList.remove('open');
+      const k2 = Math.min(1, 900 / a.w, 600 / a.h);
+      const big = a.w > W || a.h > H;
+      const l = { id: newId('i'), type: 'image', name: a.label, asset: k, x: big ? Math.round((W - a.w * k2) / 2) : a.x, y: big ? Math.round((H - a.h * k2) / 2) : a.y, w: Math.round(a.w * k2), h: Math.round(a.h * k2), flipX: false, opacity: 1, hidden: false, locked: false };
+      change(() => screen().layers.push(l)); select(l.id);
+    };
+    menu.appendChild(b);
+  }
+}
+$('addImage').onclick = e => { e.stopPropagation(); $('assetMenu').classList.toggle('open'); };
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#assetMenu') && e.target.id !== 'addImage') $('assetMenu').classList.remove('open'); });
+$('scrBg').onchange = e => change(() => screen().background = e.target.value);
+$('scrUnder').onchange = e => change(() => { if (e.target.value) screen().underlay = e.target.value; else delete screen().underlay; });
+$('scrDim').oninput = e => { screen().dim = +e.target.value; $('dim').style.opacity = screen().dim; };
+$('scrDim').onchange = (() => { let before = null; $('scrDim').addEventListener('pointerdown', () => before = snapshot()); return e => { screen().dim = +e.target.value; if (before) commit(before); before = null; }; })();
+
+// ---------- fit stage ----------
+function fit() {
+  const wrap = $('stageWrap').getBoundingClientRect();
+  scale = Math.min((wrap.width - 48) / W, (wrap.height - 48) / H);
+  stage.style.transform = `scale(${scale})`;
+  stage.style.left = Math.round((wrap.width - W * scale) / 2) + 'px';
+  stage.style.top = Math.round((wrap.height - H * scale) / 2) + 'px';
+  if (layout) renderSelection();
+}
+new ResizeObserver(fit).observe($('stageWrap'));
+document.fonts.load('700 20px Gaegu'); document.fonts.load('400 20px Gaegu');
+load().then(fit).catch(err => setStatus('불러오기 실패: ' + err.message, true));
+</script>
+</body>
+</html>

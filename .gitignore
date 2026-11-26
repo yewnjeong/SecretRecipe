@@ -113,3 +113,7 @@ InitTestScene*.unity*
 /House/
 /Player/
 /npc/
+
+# UI layout editor: automatic save backups and temp files stay local
+UI_Editor/backups/
+UI_Editor/*.tmp

@@ -259,22 +259,21 @@ namespace BreadPrototype
             return string.Format(Targets[progress.quest], HomeName);
         }
 
+        // Layout from the UI editor's "탐험 HUD" screen: the quest panel (with coins and goodwill on its tab)
+        // and the [E] prompt. Tab still opens the bag; the key list and bag button were dropped from the screen.
         private void DrawExplore(float scale, Vector2 padding)
         {
             DrawQuestCard();
-            if (Button(new Rect(1072,24,184,42),"가방·도감   [Tab]",Paper) && mode == ScreenMode.Explore)
-                mode = notebookPage;
-            Label(26,667,820,33,"WASD  이동   Shift  천천히   Ctrl  달리기   E  상호작용   Tab  가방·도감   F2  사진   Esc  메뉴",smallStyle);
-            if (mode == ScreenMode.Explore)
+            if (mode == ScreenMode.Explore && cameraReleased)
             {
                 Panel(new Rect(851,652,405,42));
-                string cameraHelp = cameraReleased ? "게임 화면을 클릭해 시점 조작 재개" : "마우스  시점 회전   Esc  메뉴";
-                Label(867,657,371,31,cameraHelp,smallStyle);
+                Label(867,657,371,31,"게임 화면을 클릭해 시점 조작 재개",smallStyle);
             }
             if (Now < noticeUntil)
             {
-                Panel(new Rect(381,583,518,50));
-                Label(394,589,492,38,notice,centeredStyle);
+                // Sits above the [E] prompt (y 590) so the two never overlap.
+                Panel(new Rect(381,528,518,50));
+                Label(394,534,492,38,notice,centeredStyle);
             }
             if (OnMission)
             {
@@ -291,17 +290,11 @@ namespace BreadPrototype
                     Fill(new Rect(1000,y+27,240*Mathf.Clamp01(watch.Suspicion/DetectionThreshold),6),watch.Chasing ? Rose : Gold);
                 }
             }
-            else if (room == Room.Village)
-            {
-                Panel(new Rect(984,83,272,67));
-                Label(999,88,243,25,$"코인 {Coins}   ·   시식 빵 {progress.samples}",smallStyle);
-                Label(999,115,243,25,$"마을 호감도 {progress.goodwill}",smallStyle);
-            }
             if (mode != ScreenMode.Explore) return;
             // Only the bottom prompt names what E does; nothing floats over the characters.
             Spot nearest = Nearest();
             if (nearest != null)
-                Label(241,624,798,48,"[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text),promptStyle);
+                DrawInteractPrompt("[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text));
         }
 
         private void DrawDaily()
@@ -321,27 +314,6 @@ namespace BreadPrototype
             if (Button(new Rect(874,467,140,43),"닫기",Mint)) CloseOverlay();
         }
 
-        private void DrawNoticeBoard()
-        {
-            Panel(new Rect(230,166,820,388));
-            Label(263,183,720,54,"광장 게시판",titleStyle);
-            bool chairs = progress.errand == ChairErrand;
-            string task = progress.errand == ErrandsDone ? "마을 의뢰 모두 완료 · 도와줘서 고마워요!"
-                : progress.errand == 0 ? "분실물 찾기 1 · 서쪽 골목에 떨어진 진저브레드 쿠키를 찾아 주세요."
-                : chairs ? $"광장 정리 · 쓰러진 의자를 세워 주세요.  ({ChairCount - ChairsLeft}/{ChairCount})"
-                : $"분실물 찾기 {progress.errand} · {Errands[progress.errand-1]}";
-            Label(263,249,751,54,task,textStyle);
-            string reward = chairs ? "의자를 모두 세우고 알려 주면 6코인을 받아요." : "물건을 돌려주고 6코인을 받아요.";
-            string pending = chairs ? "의자를 모두 세우면 이 게시판으로 돌아오세요." : "물건을 찾으면 이 게시판으로 돌아오세요.";
-            Label(263,306,751,60,CanAdvanceErrand && progress.errand > 0 ? reward : pending,smallStyle);
-            string hint = "마을 안내 · 덜컹상회는 중앙 가로수길을 따라 동쪽으로 가면 나와요.";
-            Label(263,372,751,55,hint,smallStyle);
-            GUI.enabled = CanAdvanceErrand;
-            if (Button(new Rect(263,470,345,42),progress.errand == 0 ? "의뢰 받기" : chairs ? "정리 다 했어요" : "물건 돌려주기",Gold))
-                AdvanceVillageErrand();
-            GUI.enabled = true;
-            if (Button(new Rect(873,470,141,42),"닫기",Mint)) CloseOverlay();
-        }
 
         private void DrawVillageShop()
         {
@@ -448,12 +420,7 @@ namespace BreadPrototype
             if (Button(new Rect(278,447,123,39),"닫기",Mint)) CloseOverlay();
         }
 
-        private void DrawDialogue()
-        {
-            Panel(new Rect(275,463,730,178));
-            Label(300,474,680,111,dialogue,textStyle);
-            if (Button(new Rect(818,588,160,36),"계속   [E]",Gold)) CloseOverlay();
-        }
+        private void DrawDialogue() => DrawSpeech();
 
         private void DrawBook()
         {

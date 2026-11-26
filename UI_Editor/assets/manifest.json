@@ -1,0 +1,413 @@
+{
+  "quest_panel": {
+    "label": "상단 패널",
+    "file": "assets/sprites/quest_panel.png",
+    "source": "상단 패널.png",
+    "x": 72,
+    "y": 86,
+    "w": 629,
+    "h": 170,
+    "textErased": false
+  },
+  "speech_bubble": {
+    "label": "NPC 말풍선",
+    "file": "assets/sprites/speech_bubble.png",
+    "source": "NPC 대화.png",
+    "x": 173,
+    "y": 144,
+    "w": 454,
+    "h": 317,
+    "textErased": false
+  },
+  "board": {
+    "label": "광장 게시판",
+    "file": "assets/sprites/board.png",
+    "source": "광장 게시판.png",
+    "x": 265,
+    "y": 26,
+    "w": 751,
+    "h": 661,
+    "textErased": true
+  },
+  "daily": {
+    "label": "대굴 의뢰",
+    "file": "assets/sprites/daily.png",
+    "source": "대굴 의뢰.png",
+    "x": 310,
+    "y": 76,
+    "w": 660,
+    "h": 567,
+    "textErased": true
+  },
+  "shop": {
+    "label": "덜컹상회",
+    "file": "assets/sprites/shop.png",
+    "source": "덜컹상회.png",
+    "x": 192,
+    "y": 70,
+    "w": 897,
+    "h": 593,
+    "textErased": true
+  },
+  "recipe_book": {
+    "label": "레시피 도감 책",
+    "file": "assets/sprites/recipe_book.png",
+    "source": "레시피 도감.png",
+    "x": 293,
+    "y": 140,
+    "w": 828,
+    "h": 491,
+    "textErased": false
+  },
+  "practice": {
+    "label": "레시피 연습",
+    "file": "assets/sprites/practice.png",
+    "source": "레시피 연습.png",
+    "x": 266,
+    "y": 87,
+    "w": 751,
+    "h": 501,
+    "textErased": true
+  },
+  "recipe": {
+    "label": "레시피 노트",
+    "file": "assets/sprites/recipe.png",
+    "source": "레시피.png",
+    "x": 310,
+    "y": 36,
+    "w": 709,
+    "h": 647,
+    "textErased": false
+  },
+  "stamp": {
+    "label": "산책 도장",
+    "file": "assets/sprites/stamp.png",
+    "source": "산책도장.png",
+    "x": 293,
+    "y": 70,
+    "w": 677,
+    "h": 572,
+    "textErased": true
+  },
+  "photo_tape": {
+    "label": "사진 모드 테이프",
+    "file": "assets/sprites/photo_tape.png",
+    "source": "스크린샷.png",
+    "x": 343,
+    "y": 508,
+    "w": 538,
+    "h": 161,
+    "textErased": false
+  },
+  "album": {
+    "label": "앨범",
+    "file": "assets/sprites/album.png",
+    "source": "앨범.png",
+    "x": 294,
+    "y": 140,
+    "w": 647,
+    "h": 489,
+    "textErased": false
+  },
+  "naming_shop": {
+    "label": "이름 정하기(가게)",
+    "file": "assets/sprites/naming_shop.png",
+    "source": "이름 정하기.png",
+    "x": 215,
+    "y": 152,
+    "w": 853,
+    "h": 415,
+    "textErased": true
+  },
+  "naming_player": {
+    "label": "이름 정하기(나)",
+    "file": "assets/sprites/naming_player.png",
+    "source": "이름.png",
+    "x": 215,
+    "y": 152,
+    "w": 853,
+    "h": 415,
+    "textErased": true
+  },
+  "tape_buttons": {
+    "label": "테이프 버튼 2개",
+    "file": "assets/sprites/tape_buttons.png",
+    "source": "이름정하기 버튼.png",
+    "x": 532,
+    "y": 267,
+    "w": 177,
+    "h": 131,
+    "textErased": false
+  },
+  "pause": {
+    "label": "일시 정지",
+    "file": "assets/sprites/pause.png",
+    "source": "일시정지.png",
+    "x": 365,
+    "y": 65,
+    "w": 546,
+    "h": 587,
+    "textErased": true
+  },
+  "book": {
+    "label": "책(가방)",
+    "file": "assets/sprites/book.png",
+    "source": "책.png",
+    "x": 294,
+    "y": 140,
+    "w": 647,
+    "h": 489,
+    "textErased": false
+  },
+  "restart": {
+    "label": "처음부터 다시",
+    "file": "assets/sprites/restart.png",
+    "source": "처음부터 다시.png",
+    "x": 370,
+    "y": 103,
+    "w": 541,
+    "h": 516,
+    "textErased": true
+  },
+  "logo": {
+    "label": "타이틀 로고",
+    "file": "assets/sprites/logo.png",
+    "source": "145a2fa3d4d0b10ff4f9ab9244f787bc.png",
+    "x": 0,
+    "y": 0,
+    "w": 1024,
+    "h": 1024,
+    "textErased": false
+  },
+  "title_bg": {
+    "label": "타이틀 배경",
+    "file": "assets/sprites/title_bg.png",
+    "source": "4a54fedf-6d56-42f6-8c87-3db6b6a85761.png",
+    "x": 0,
+    "y": 0,
+    "w": 1672,
+    "h": 941,
+    "textErased": false
+  },
+  "icon_coin": {
+    "label": "코인 아이콘 (Figma 밀 코인)",
+    "file": "assets/sprites/icon_coin.png",
+    "source": "Figma 게임 UI · 3D 이미지",
+    "x": 0,
+    "y": 0,
+    "w": 512,
+    "h": 512,
+    "textErased": false
+  },
+  "icon_sample_bread": {
+    "label": "시식 빵 아이콘 (Figma 식빵)",
+    "file": "assets/sprites/icon_sample_bread.png",
+    "source": "Figma 게임 UI · 3D 이미지",
+    "x": 0,
+    "y": 0,
+    "w": 512,
+    "h": 512,
+    "textErased": false
+  },
+  "icon_goodwill": {
+    "label": "호감도 아이콘 (Figma 하트)",
+    "file": "assets/sprites/icon_goodwill.png",
+    "source": "Figma 게임 UI · 3D 이미지",
+    "x": 0,
+    "y": 0,
+    "w": 512,
+    "h": 512,
+    "textErased": false
+  },
+  "stat_plate": {
+    "label": "수치 받침(탭)",
+    "file": "assets/sprites/stat_plate.png",
+    "source": "상단 패널.png 오른쪽 탭",
+    "x": 0,
+    "y": 0,
+    "w": 207,
+    "h": 92,
+    "textErased": false
+  },
+  "icon_coin_drawn": {
+    "label": "코인 아이콘 (직접 그림)",
+    "file": "assets/sprites/icon_coin_drawn.png",
+    "source": "icons/icon_coin_drawn.svg",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "icon_sample_bread_drawn": {
+    "label": "시식 빵 아이콘 (직접 그림)",
+    "file": "assets/sprites/icon_sample_bread_drawn.png",
+    "source": "icons/icon_sample_bread_drawn.svg",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "icon_goodwill_drawn": {
+    "label": "호감도 아이콘 (직접 그림)",
+    "file": "assets/sprites/icon_goodwill_drawn.png",
+    "source": "icons/icon_goodwill_drawn.svg",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "bread_white": {
+    "label": "빵 · 식빵",
+    "file": "assets/sprites/bread_white.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_campagne": {
+    "label": "빵 · 깜빠뉴",
+    "file": "assets/sprites/bread_campagne.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_baguette": {
+    "label": "빵 · 바게트",
+    "file": "assets/sprites/bread_baguette.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_croissant": {
+    "label": "빵 · 크루아상",
+    "file": "assets/sprites/bread_croissant.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_strawberry_croissant": {
+    "label": "빵 · 딸기 크림 크루아상",
+    "file": "assets/sprites/bread_strawberry_croissant.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_butter_white": {
+    "label": "빵 · 버터 결 식빵",
+    "file": "assets/sprites/bread_butter_white.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_star": {
+    "label": "빵 · 별꽃빵",
+    "file": "assets/sprites/bread_star.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "bread_cake": {
+    "label": "빵 · 케이크",
+    "file": "assets/sprites/bread_cake.png",
+    "source": "Figma 게임 UI · 01 완성 빵",
+    "x": 0,
+    "y": 0,
+    "w": 384,
+    "h": 384,
+    "textErased": false
+  },
+  "npc_daegul_wave": {
+    "label": "대굴 손 흔들기 (움직임)",
+    "file": "assets/npc/daegul_wave.webp",
+    "source": "Unity Raccoon_Rigged 렌더 8프레임",
+    "x": 0,
+    "y": 0,
+    "w": 529,
+    "h": 686,
+    "textErased": false,
+    "frames": [
+      "assets/npc/cropped/daegul_wave_00.png",
+      "assets/npc/cropped/daegul_wave_01.png",
+      "assets/npc/cropped/daegul_wave_02.png",
+      "assets/npc/cropped/daegul_wave_03.png",
+      "assets/npc/cropped/daegul_wave_04.png",
+      "assets/npc/cropped/daegul_wave_05.png",
+      "assets/npc/cropped/daegul_wave_06.png",
+      "assets/npc/cropped/daegul_wave_07.png"
+    ],
+    "fps": 8
+  },
+  "board_button": {
+    "label": "게시판 버튼 (닫기 색)",
+    "file": "assets/sprites/board_button.png",
+    "source": "광장 게시판 '마을 안내' 명패 재색",
+    "x": 0,
+    "y": 0,
+    "w": 352,
+    "h": 84,
+    "textErased": false
+  },
+  "item_gingerbread": {
+    "label": "아이템 · 진저브레드 쿠키",
+    "file": "assets/sprites/item_gingerbread.png",
+    "source": "Unity ART/Mart Obj 렌더",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "item_ribbon": {
+    "label": "아이템 · 리본",
+    "file": "assets/sprites/item_ribbon.png",
+    "source": "Unity ART/Mart Obj 렌더",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "item_acorn": {
+    "label": "아이템 · 도토리",
+    "file": "assets/sprites/item_acorn.png",
+    "source": "Unity ART/Mart Obj 렌더",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "item_chair": {
+    "label": "아이템 · 의자",
+    "file": "assets/sprites/item_chair.png",
+    "source": "Unity ART/Mart Obj 렌더",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  }
+}

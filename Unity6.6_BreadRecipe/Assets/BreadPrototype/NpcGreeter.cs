@@ -28,7 +28,8 @@ namespace BreadPrototype
             StopTalking();
         }
 
-        public static void Greet(Vector3 spot, Func<bool> stillTalking)
+        // Returns the NPC that reacted (null if none stands there), so the dialogue can show who is talking.
+        public static NpcGreeter Greet(Vector3 spot, Func<bool> stillTalking)
         {
             NpcGreeter nearest = null;
             float best = float.MaxValue;
@@ -40,7 +41,32 @@ namespace BreadPrototype
                 nearest = greeter;
             }
             nearest?.Begin(stillTalking);
+            return nearest;
         }
+
+        // Model kind, e.g. "Raccoon" from "Raccoon_Rigged"; picks the waving portrait art.
+        public string Species => (animator != null ? animator.name : name).Replace("_Rigged", "");
+
+        // The NPC's name is the scene object two levels up (e.g. 대굴/Raccoon/Raccoon_Rigged). An NPC standing
+        // outside a shop ("그믐화덕 · 외관") is that shop's owner, who has a name inside the shop.
+        public string SpeakerName
+        {
+            get
+            {
+                string own = NameObject(this)?.name;
+                if (string.IsNullOrEmpty(own) || !own.Contains("·")) return own;
+                string shop = own.Split('·')[0].Trim();
+                foreach (NpcGreeter other in active)
+                {
+                    Transform named = NameObject(other);
+                    if (other == this || other.Species != Species || named == null || named.name.Contains("·")) continue;
+                    if (named.parent != null && named.parent.name.Contains(shop)) return named.name;
+                }
+                return null;
+            }
+        }
+
+        private static Transform NameObject(NpcGreeter greeter) => greeter.transform.parent != null ? greeter.transform.parent.parent : null;
 
         // A guard that has just spotted the player jumps in surprise (the controller's "Alert" trigger), if it has one.
         public static void Startle(Transform body)

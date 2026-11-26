@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <defs>
+    <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9A355"/>
+      <stop offset="1" stop-color="#B9672A"/>
+    </linearGradient>
+    <radialGradient id="crumb" cx="42%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#FFF9EA"/>
+      <stop offset=".7" stop-color="#FCEBC6"/>
+      <stop offset="1" stop-color="#F1D49C"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="64" cy="117" rx="40" ry="6" fill="#5B3420" opacity=".22"/>
+  <!-- shokupan slice: crust -->
+  <path d="M26 110 L26 60 C14 56 12 40 20 32 C28 23 44 22 52 30 C58 24 70 24 76 30 C84 22 100 23 108 32 C116 40 114 56 102 60 L102 110 Q64 116 26 110 Z"
+        fill="url(#crust)" stroke="#5B3420" stroke-width="5" stroke-linejoin="round"/>
+  <!-- soft white crumb -->
+  <path d="M34 104 L34 57 C24 53 23 42 28 37 C34 31 45 31 51 38 L54 41 L58 37 C62 33 66 33 70 37 L74 41 L77 38 C83 31 94 31 100 37 C105 42 104 53 94 57 L94 104 Q64 108 34 104 Z"
+        fill="url(#crumb)" stroke="#C98A45" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- crumb texture -->
+  <g fill="#E8C890">
+    <circle cx="48" cy="62" r="2"/><circle cx="58" cy="76" r="1.6"/><circle cx="76" cy="66" r="2.2"/>
+    <circle cx="84" cy="86" r="1.7"/><circle cx="50" cy="90" r="1.8"/><circle cx="68" cy="94" r="1.5"/>
+    <circle cx="66" cy="54" r="1.4"/><circle cx="82" cy="50" r="1.5"/>
+  </g>
+  <!-- shine -->
+  <path d="M38 48 Q40 40 47 38" fill="none" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" opacity=".9"/>
+  <circle cx="40" cy="58" r="2.6" fill="#FFFFFF" opacity=".9"/>
+  <!-- toothpick flag stuck into the slice: a tasting sample -->
+  <path d="M78 62 L92 18" stroke="#5B3420" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M78 62 L92 18" stroke="#E8C690" stroke-width="2" stroke-linecap="round"/>
+  <path d="M91 20 L114 25 L97 36 Z" fill="#E86B6B" stroke="#5B3420" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M96 25 l9 2.2" stroke="#FFD9D2" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256">
+  <defs>
+    <radialGradient id="face" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFE48A"/>
+      <stop offset=".55" stop-color="#F6C04E"/>
+      <stop offset="1" stop-color="#DE9330"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9A43C"/>
+      <stop offset="1" stop-color="#B86A22"/>
+    </linearGradient>
+  </defs>
+  <!-- soft drop shadow -->
+  <ellipse cx="66" cy="114" rx="38" ry="7" fill="#5B3420" opacity=".22"/>
+  <!-- coin edge (thickness) -->
+  <circle cx="64" cy="66" r="48" fill="url(#rim)" stroke="#5B3420" stroke-width="5"/>
+  <!-- coin face -->
+  <circle cx="64" cy="60" r="44" fill="url(#face)" stroke="#5B3420" stroke-width="5"/>
+  <circle cx="64" cy="60" r="33" fill="none" stroke="#C97F2A" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
+  <!-- wheat emblem -->
+  <g stroke="#9A5A1E" stroke-width="3.2" stroke-linecap="round" fill="#E9A73F">
+    <path d="M64 86 V42" fill="none"/>
+    <ellipse cx="64" cy="40" rx="5" ry="8"/>
+    <ellipse cx="56" cy="52" rx="4.6" ry="7.5" transform="rotate(-35 56 52)"/>
+    <ellipse cx="72" cy="52" rx="4.6" ry="7.5" transform="rotate(35 72 52)"/>
+    <ellipse cx="56" cy="65" rx="4.6" ry="7.5" transform="rotate(-35 56 65)"/>
+    <ellipse cx="72" cy="65" rx="4.6" ry="7.5" transform="rotate(35 72 65)"/>
+  </g>
+  <!-- shine -->
+  <path d="M36 44 Q42 28 60 24" fill="none" stroke="#FFF7D6" stroke-width="6" stroke-linecap="round" opacity=".9"/>
+  <circle cx="33" cy="54" r="3.4" fill="#FFF7D6" opacity=".9"/>
+  <!-- sparkle -->
+  <path d="M104 18 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#FFF3B0" stroke="#5B3420" stroke-width="2.4" stroke-linejoin="round"/>
+</svg>

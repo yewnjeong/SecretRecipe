@@ -283,7 +283,7 @@ namespace BreadPrototype
                 return;
             }
             if (mode == ScreenMode.Dialogue && keys?.eKey.wasPressedThisFrame == true)
-                CloseOverlay();
+                AdvanceDialogue();
             else if (mode == ScreenMode.Explore && Now >= caughtUntil)
             {
                 UpdateCameraInput();
@@ -455,6 +455,7 @@ namespace BreadPrototype
             }
             dragIngredient = -1;
             shapeStart = null;
+            viewedBoardRow = -1; // the notice board reopens on the current errand
             // The shopkeeper's greeting leads straight into the shop.
             bool shop = mode == ScreenMode.Dialogue && openShopAfterDialogue;
             openShopAfterDialogue = false;
@@ -479,6 +480,9 @@ namespace BreadPrototype
         {
             dialogue = text;
             mode = ScreenMode.Dialogue;
+            // Each line types out from the start; a talk names its NPC right after this (see Interact).
+            dialogueStart = Now;
+            SetSpeaker(null);
         }
 
         private void Notify(string text)

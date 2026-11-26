@@ -840,16 +840,6 @@ namespace BreadPrototype
         }
 
         // Explore quest card, drawn from the Figma frame "마을 탐험" (card 362x108 at 24,22).
-        private void DrawQuestCard()
-        {
-            if (bakeTitle == null) SetupBakeStyles();
-            Art("quest_card", new Rect(22, 20, 366, 112));
-            GUI.Label(new Rect(39, 34, 194, 23), RoomName(room), questRoom);
-            GUI.Label(new Rect(178, 34, 194, 23), Finished ? "가게 오픈" : $"이야기 {progress.quest + 1:00} / 08", questStory);
-            GUI.Label(new Rect(38, 64, 282, 38), Finished ? HomeName : progress.prologue ? Current.Name : "첫 편지", questName);
-            GUI.Label(new Rect(38, 98, 321, 30), Objective(), questGoal);
-        }
-
         // Pause menu buttons: the Figma green and rose button art behind a centred caption.
         private bool MenuButton(string art, Rect rect, string caption)
         {

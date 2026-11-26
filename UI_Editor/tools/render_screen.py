@@ -1,0 +1,77 @@
+"""Render one screen of layout.json to a 1280x720 PNG (for previews outside the editor).
+
+Run:  uv run --no-project --with pillow python -I render_screen.py <screen_key> <out.png>
+"""
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+EDITOR = Path(__file__).resolve().parents[1]
+FONTS = {
+    "bold": EDITOR / "fonts" / "Gaegu-Bold.ttf",
+    "regular": EDITOR / "fonts" / "Gaegu-Regular.ttf",
+    "gothic": Path("C:/Windows/Fonts/malgun.ttf"),
+    "gothicBold": Path("C:/Windows/Fonts/malgunbd.ttf"),
+}
+BACKGROUNDS = {"village": "assets/backgrounds/village.png", "village_dialogue": "assets/backgrounds/village_dialogue.png"}
+
+
+def wrap(draw, text, font, width):
+    lines = []
+    for para in text.split("\n"):
+        line = ""
+        for word in para.split(" "):
+            trial = (line + " " + word).strip()
+            if draw.textlength(trial, font=font) <= width or not line:
+                line = trial
+            else:
+                lines.append(line)
+                line = word
+        lines.append(line)
+    return lines
+
+
+def render(key: str, out: Path) -> None:
+    layout = json.loads((EDITOR / "layout.json").read_text("utf-8"))
+    manifest = json.loads((EDITOR / "assets" / "manifest.json").read_text("utf-8"))
+    screen = next(s for s in layout["screens"] if s["key"] == key)
+    canvas = Image.new("RGBA", (1280, 720), (216, 216, 216, 255))
+    bg = BACKGROUNDS.get(screen.get("background"))
+    if bg:
+        canvas.alpha_composite(Image.open(EDITOR / bg).convert("RGBA").resize((1280, 720)))
+    if screen.get("dim"):
+        canvas.alpha_composite(Image.new("RGBA", (1280, 720), (40, 28, 36, int(255 * screen["dim"]))))
+    draw = ImageDraw.Draw(canvas)
+    # A screen that stays visible underneath (e.g. the HUD during dialogue), minus its explore-only parts.
+    under = next((s for s in layout["screens"] if s["key"] == screen.get("underlay") and s is not screen), None)
+    layers = [l for l in (under["layers"] if under else []) if not l.get("exploreOnly")] + screen["layers"]
+    for layer in layers:
+        if layer.get("hidden"):
+            continue
+        x, y, w, h = (round(layer[k]) for k in ("x", "y", "w", "h"))
+        if layer["type"] == "image":
+            sprite = Image.open(EDITOR / manifest[layer["asset"]]["file"]).convert("RGBA").resize((w, h), Image.LANCZOS)
+            if layer.get("flipX"):
+                sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
+            if layer.get("opacity", 1) < 1:
+                sprite.putalpha(sprite.getchannel("A").point(lambda a: int(a * layer["opacity"])))
+            canvas.alpha_composite(sprite, (x, y))
+            draw = ImageDraw.Draw(canvas)
+        else:
+            font = ImageFont.truetype(str(FONTS.get(layer["font"], FONTS["bold"])), int(layer["size"]))
+            lines = wrap(draw, layer["text"], font, w)
+            line_h = layer["size"] * 1.22
+            total = line_h * len(lines)
+            top = {"top": y, "bottom": y + h - total}.get(layer.get("valign"), y + (h - total) / 2)
+            for i, line in enumerate(lines):
+                tw = draw.textlength(line, font=font)
+                lx = {"left": x, "right": x + w - tw}.get(layer["align"], x + (w - tw) / 2)
+                draw.text((lx, top + i * line_h + (line_h - layer["size"]) / 2), line, font=font, fill=layer["color"])
+    canvas.convert("RGB").save(out)
+    print("saved", out)
+
+
+if __name__ == "__main__":
+    render(sys.argv[1], Path(sys.argv[2]))
