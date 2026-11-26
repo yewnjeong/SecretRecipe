@@ -689,6 +689,20 @@
           "opacity": 1,
           "hidden": false,
           "locked": false
+        },
+        {
+          "id": "imwxqv886nsf",
+          "type": "image",
+          "name": "의뢰 그림",
+          "asset": "daily_bread",
+          "x": 433,
+          "y": 311,
+          "w": 124,
+          "h": 124,
+          "flipX": false,
+          "opacity": 1,
+          "hidden": false,
+          "locked": false
         }
       ]
     },
@@ -776,14 +790,15 @@
           "y": 276,
           "w": 194,
           "h": 58,
-          "size": 26,
+          "size": 22,
           "font": "bold",
           "color": "#2E6B2E",
           "align": "center",
           "valign": "middle",
           "opacity": 1,
           "hidden": false,
-          "locked": false
+          "locked": false,
+          "rotation": -45
         },
         {
           "id": "t40",
@@ -830,14 +845,15 @@
           "y": 423,
           "w": 194,
           "h": 54,
-          "size": 26,
+          "size": 22,
           "font": "bold",
           "color": "#2E6B2E",
           "align": "center",
           "valign": "middle",
           "opacity": 1,
           "hidden": false,
-          "locked": false
+          "locked": false,
+          "rotation": -45
         },
         {
           "id": "t43",
@@ -937,6 +953,62 @@
           "flipX": false,
           "opacity": 1,
           "hidden": false,
+          "locked": false
+        },
+        {
+          "id": "ishop_treat",
+          "type": "image",
+          "name": "슬롯2 그림 (펫 간식)",
+          "asset": "shop_pet_treat",
+          "x": 585,
+          "y": 258,
+          "w": 116,
+          "h": 56,
+          "flipX": false,
+          "opacity": 1,
+          "hidden": false,
+          "locked": false
+        },
+        {
+          "id": "ishop_bait",
+          "type": "image",
+          "name": "슬롯3 그림 (빵 미끼 접시)",
+          "asset": "shop_bait_plate",
+          "x": 340,
+          "y": 394,
+          "w": 90,
+          "h": 60,
+          "flipX": false,
+          "opacity": 1,
+          "hidden": false,
+          "locked": false
+        },
+        {
+          "id": "ishop_detail_treat",
+          "type": "image",
+          "name": "상세 그림 (펫 간식)",
+          "asset": "shop_pet_treat",
+          "x": 833,
+          "y": 314,
+          "w": 150,
+          "h": 73,
+          "flipX": false,
+          "opacity": 1,
+          "hidden": false,
+          "locked": false
+        },
+        {
+          "id": "ishop_detail_bait",
+          "type": "image",
+          "name": "상세 그림 (빵 미끼 접시 · 고르면 보임)",
+          "asset": "shop_bait_plate",
+          "x": 845,
+          "y": 309,
+          "w": 126,
+          "h": 84,
+          "flipX": false,
+          "opacity": 1,
+          "hidden": true,
           "locked": false
         }
       ]
@@ -2500,5 +2572,5 @@
       ]
     }
   ],
-  "rev": 170
+  "rev": 172
 }

@@ -456,6 +456,7 @@ namespace BreadPrototype
             dragIngredient = -1;
             shapeStart = null;
             viewedBoardRow = -1; // the notice board reopens on the current errand
+            shopSelected = -1;   // the shop reopens with nothing chosen
             // The shopkeeper's greeting leads straight into the shop.
             bool shop = mode == ScreenMode.Dialogue && openShopAfterDialogue;
             openShopAfterDialogue = false;

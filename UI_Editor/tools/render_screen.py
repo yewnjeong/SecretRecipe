@@ -57,20 +57,41 @@ def render(key: str, out: Path) -> None:
                 sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
             if layer.get("opacity", 1) < 1:
                 sprite.putalpha(sprite.getchannel("A").point(lambda a: int(a * layer["opacity"])))
-            canvas.alpha_composite(sprite, (x, y))
+            paste(canvas, sprite, x, y, layer.get("rotation", 0))
             draw = ImageDraw.Draw(canvas)
         else:
-            font = ImageFont.truetype(str(FONTS.get(layer["font"], FONTS["bold"])), int(layer["size"]))
-            lines = wrap(draw, layer["text"], font, w)
-            line_h = layer["size"] * 1.22
-            total = line_h * len(lines)
-            top = {"top": y, "bottom": y + h - total}.get(layer.get("valign"), y + (h - total) / 2)
-            for i, line in enumerate(lines):
-                tw = draw.textlength(line, font=font)
-                lx = {"left": x, "right": x + w - tw}.get(layer["align"], x + (w - tw) / 2)
-                draw.text((lx, top + i * line_h + (line_h - layer["size"]) / 2), line, font=font, fill=layer["color"])
+            if layer.get("rotation"):
+                # Rotated text: draw it on its own sheet first, then turn the sheet around its centre.
+                sheet = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                draw_text(ImageDraw.Draw(sheet), layer, 0, 0, w, h)
+                paste(canvas, sheet, x, y, layer["rotation"])
+                draw = ImageDraw.Draw(canvas)
+                continue
+            draw_text(draw, layer, x, y, w, h)
     canvas.convert("RGB").save(out)
     print("saved", out)
+
+
+def paste(canvas, sprite, x, y, rotation):
+    if rotation:
+        w, h = sprite.size
+        sprite = sprite.rotate(-rotation, resample=Image.BICUBIC, expand=True)
+        x, y = round(x + w / 2 - sprite.width / 2), round(y + h / 2 - sprite.height / 2)
+    sheet = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sheet.paste(sprite, (x, y))
+    canvas.alpha_composite(sheet)
+
+
+def draw_text(draw, layer, x, y, w, h):
+    font = ImageFont.truetype(str(FONTS.get(layer["font"], FONTS["bold"])), int(layer["size"]))
+    lines = wrap(draw, layer["text"], font, w)
+    line_h = layer["size"] * 1.22
+    total = line_h * len(lines)
+    top = {"top": y, "bottom": y + h - total}.get(layer.get("valign"), y + (h - total) / 2)
+    for i, line in enumerate(lines):
+        tw = draw.textlength(line, font=font)
+        lx = {"left": x, "right": x + w - tw}.get(layer["align"], x + (w - tw) / 2)
+        draw.text((lx, top + i * line_h + (line_h - layer["size"]) / 2), line, font=font, fill=layer["color"])
 
 
 if __name__ == "__main__":

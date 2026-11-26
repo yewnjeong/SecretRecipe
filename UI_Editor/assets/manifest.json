@@ -409,5 +409,55 @@
     "w": 256,
     "h": 256,
     "textErased": false
+  },
+  "daily_stamp": {
+    "label": "대굴 의뢰 · 산책 도장",
+    "file": "assets/sprites/daily_stamp.png",
+    "source": "Unity ART 렌더 (daily_stamp)",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "daily_bread": {
+    "label": "대굴 의뢰 · 빵 홍보",
+    "file": "assets/sprites/daily_bread.png",
+    "source": "Unity ART 렌더 (daily_pullapart)",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "daily_plant": {
+    "label": "대굴 의뢰 · 식물 친구",
+    "file": "assets/sprites/daily_plant.png",
+    "source": "Unity ART 렌더 (daily_leafpet)",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "shop_pet_treat": {
+    "label": "덜컹상회 · 펫 간식",
+    "file": "assets/sprites/shop_pet_treat.png",
+    "source": "Unity ART 렌더 (직접 조합)",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 124,
+    "textErased": false
+  },
+  "shop_bait_plate": {
+    "label": "덜컹상회 · 빵 미끼 접시",
+    "file": "assets/sprites/shop_bait_plate.png",
+    "source": "Unity ART 렌더 (직접 조합)",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 171,
+    "textErased": false
   }
 }

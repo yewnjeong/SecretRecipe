@@ -268,50 +268,6 @@ namespace BreadPrototype
                 DrawInteractPrompt("[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text));
         }
 
-        private void DrawDaily()
-        {
-            Panel(new Rect(230,163,820,399));
-            Label(263,183,755,54,"대굴의 오늘 의뢰",titleStyle);
-            Label(263,248,755,49,DailyNames[progress.dailyKind],textStyle);
-            Label(263,301,755,70,DailyHints[progress.dailyKind],smallStyle);
-            string status = progress.dailyState == 2 ? "오늘 의뢰 완료. 다음 날 새 부탁이 열려요."
-                : $"진행 {DailyProgress} / {DailyGoals[progress.dailyKind]}   ·   보상 5코인";
-            Label(263,380,755,42,status,textStyle);
-            GUI.enabled = progress.dailyState == 0 ||
-                (progress.dailyState == 1 && DailyProgress >= DailyGoals[progress.dailyKind]);
-            if (Button(new Rect(263,467,327,43),progress.dailyState == 0 ? "오늘 의뢰 받기" : "보상 받기",Gold))
-                AdvanceDaily();
-            GUI.enabled = true;
-            if (Button(new Rect(874,467,140,43),"닫기",Mint)) CloseOverlay();
-        }
-
-
-        private void DrawVillageShop()
-        {
-            Panel(new Rect(230,137,820,449));
-            Label(263,156,573,57,"덜컹상회",titleStyle);
-            Label(842,164,175,42,$"코인  {Coins}",textStyle);
-            string[] names = { "딸기색 스카프", HomeName + " 꽃화분", "펫 간식", "빵 미끼 접시" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                // Decorations (scarf, planter) aren't made yet.
-                bool comingSoon = i is 0 or 1;
-                bool owned = i != 2 && (progress.purchases & (1 << i)) != 0;
-                bool locked = i == 2 && progress.errand != ErrandsDone;
-                int y = 219 + i * 52;
-                Label(265,y,480,45,names[i],textStyle);
-                GUI.enabled = !comingSoon && !owned && !locked && Coins >= ShopPrices[i];
-                string price = comingSoon ? "Coming Soon" : owned ? "구매 완료" : locked ? "펫과 만난 뒤 해금" : $"{ShopPrices[i]}코인에 구매";
-                if (Button(new Rect(758,y,255,44),price,Gold))
-                    BuyVillageItem(i);
-                GUI.enabled = true;
-            }
-            Label(265,438,460,58,$"간식 {progress.treats}개 · {PetName}에게 준 간식 {progress.treatsFed}개",smallStyle);
-            GUI.enabled = companion != null && progress.treats > 0;
-            if (Button(new Rect(758,437,255,44),PetName + "에게 간식 주기",Mint)) FeedCompanion();
-            GUI.enabled = true;
-            if (Button(new Rect(873,519,140,40),"닫기",Mint)) CloseOverlay();
-        }
 
         private ScreenMode notebookPage = ScreenMode.Bag;
 
