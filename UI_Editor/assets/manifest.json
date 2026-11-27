@@ -479,5 +479,26 @@
     "w": 256,
     "h": 256,
     "textErased": false
+  },
+  "player_dreamy": {
+    "label": "플레이어 드리미 포즈 (움직임)",
+    "file": "assets/player/dreamy.webp",
+    "source": "Unity Player.prefab Pose_Dreamy 렌더 8프레임",
+    "x": 1026,
+    "y": 526,
+    "w": 191,
+    "h": 338,
+    "textErased": false,
+    "frames": [
+      "assets/player/cropped/dreamy_00.png",
+      "assets/player/cropped/dreamy_01.png",
+      "assets/player/cropped/dreamy_02.png",
+      "assets/player/cropped/dreamy_03.png",
+      "assets/player/cropped/dreamy_04.png",
+      "assets/player/cropped/dreamy_05.png",
+      "assets/player/cropped/dreamy_06.png",
+      "assets/player/cropped/dreamy_07.png"
+    ],
+    "fps": 8
   }
 }

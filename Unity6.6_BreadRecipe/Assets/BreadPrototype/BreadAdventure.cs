@@ -103,6 +103,13 @@ namespace BreadPrototype
         private float cameraYaw, cameraPitch = 18;
         private bool cameraReleased, cameraCursorLocked;
         private bool scolding;
+        // Notes picked up since the siren last rang; a guard who catches the thief takes them back.
+        private int alarmClues;
+        private readonly System.Collections.Generic.HashSet<RoomSpot> silencedSirens = new();
+        private const float SirenHoldSeconds = 2f;
+        // The hold spot E is being held at, and for how long.
+        private Spot heldSpot;
+        private float held;
         private Vector3[] patrol;
         private int hiding, puzzleIndex;
         private float caughtUntil, noticeUntil;
@@ -307,7 +314,7 @@ namespace BreadPrototype
                         MoveHero(movement * (speed * Time.deltaTime));
                     }
                 }
-                if (keys?.eKey.wasPressedThisFrame == true) Interact();
+                UpdateHeldInteraction(keys);
                 if (mode == ScreenMode.Explore && hiding == 0 && keys?.f2Key.wasPressedThisFrame == true) EnterPhotoMode();
                 if (mode == ScreenMode.Explore && room == Room.Village) UpdateVillageWalkers(Time.deltaTime);
                 if (mode == ScreenMode.Explore && OnMission) UpdateGuard(Time.deltaTime);
@@ -316,6 +323,29 @@ namespace BreadPrototype
                 UpdateCompanion(Time.deltaTime);
                 if (Now - lastSaved > 8) Save();
             }
+        }
+
+        // Most spots run on the E press; a hold spot (switching off a siren) fills while E stays down
+        // at the same spot, and starts over when E is let go or the thief walks away. The guards keep watching meanwhile.
+        private void UpdateHeldInteraction(Keyboard keys)
+        {
+            Spot nearest = hiding == 0 ? Nearest() : null;
+            if (nearest == null || nearest.HoldSeconds <= 0)
+            {
+                heldSpot = null;
+                if (keys?.eKey.wasPressedThisFrame == true) Interact();
+                return;
+            }
+            if (keys?.eKey.isPressed != true || (heldSpot != nearest && keys.eKey.wasPressedThisFrame == false))
+            {
+                heldSpot = null;
+                return;
+            }
+            if (heldSpot != nearest) { heldSpot = nearest; held = 0; }
+            held += Time.deltaTime;
+            if (held < nearest.HoldSeconds) return;
+            heldSpot = null;
+            Interact();
         }
 
         private static float Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -463,13 +493,19 @@ namespace BreadPrototype
             shapeStart = null;
             viewedBoardRow = -1; // the notice board reopens on the current errand
             shopSelected = -1;   // the shop reopens with nothing chosen
-            // The shopkeeper's greeting leads straight into the shop.
-            bool shop = mode == ScreenMode.Dialogue && openShopAfterDialogue;
-            openShopAfterDialogue = false;
-            mode = shop ? ScreenMode.Shop : ScreenMode.Explore;
+            // A greeting can lead straight into the screen it introduces (the shop, 대굴's daily request).
+            bool talking = mode == ScreenMode.Dialogue;
+            ScreenMode next = talking ? afterDialogue : ScreenMode.Explore;
+            afterDialogue = ScreenMode.Explore;
+            mode = next;
+            // Something that happens once the line has been read (a scolded thief being sent out).
+            Action then = talking ? afterDialogueAction : null;
+            if (talking) afterDialogueAction = null;
+            then?.Invoke();
         }
 
-        private bool openShopAfterDialogue;
+        private ScreenMode afterDialogue = ScreenMode.Explore;
+        private Action afterDialogueAction;
 
         private void RestartStory()
         {
@@ -485,11 +521,19 @@ namespace BreadPrototype
 
         private void Show(string text)
         {
+            // "이름: 대사" puts the name in the bubble's heading instead of in front of the line.
+            lineSpeaker = null;
+            int colon = text.IndexOf(": ", System.StringComparison.Ordinal);
+            if (colon > 0 && colon <= 12 && text.IndexOf('\n', 0, colon) < 0)
+            {
+                lineSpeaker = text.Substring(0, colon);
+                text = text.Substring(colon + 2);
+            }
             dialogue = text;
             mode = ScreenMode.Dialogue;
-            // Each line types out from the start; a talk names its NPC right after this (see Interact).
+            // Each line types out from the start; a talk shows its NPC right after this (see Interact).
             dialogueStart = Now;
-            SetSpeaker(null);
+            SetSpeaker(null, null);
         }
 
         private void Notify(string text)

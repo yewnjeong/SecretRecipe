@@ -89,11 +89,11 @@ namespace BreadPrototype
             public Transform Body;
             public Vector3[] Route;
             public Vector3 LastSeen;
-            public Vector3? Investigate;
             public int Next;
-            public float Suspicion, Lost, InvestigateUntil, Stalled;
+            public float Suspicion, Lost, Stalled;
             public WalkPath Path;
-            public bool Chasing;
+            // Angry: set off by the siren or the stolen sample; knows where the thief is until they hide.
+            public bool Chasing, Angry;
         }
         private static Color C(string hex) { ColorUtility.TryParseHtmlString(hex, out Color color); return color; }
 
@@ -102,9 +102,12 @@ namespace BreadPrototype
             private readonly Vector3 position;
             private readonly Transform movingTarget;
             public Vector3 Position => movingTarget != null ? movingTarget.position : position;
+            public Transform Body => movingTarget;
             public readonly string Text;
             public readonly Action Action;
             public readonly int Clue;
+            // Above zero: E has to be held this long, standing here, before the action runs.
+            public float HoldSeconds;
             public Spot(Vector3 position, string text, Action action, int clue, Transform movingTarget = null)
             {
                 this.position = position;
@@ -189,6 +192,8 @@ namespace BreadPrototype
             practiceBench = null;
             caughtUntil = 0;
             scolding = false;
+            alarmClues = 0;
+            silencedSirens.Clear();
             companion = null;
             guestWarningUntil = 0;
             strollRoute = null;
@@ -1073,6 +1078,23 @@ namespace BreadPrototype
             if (RoomSpotHere(RoomSpotKind.Vent) == null)
                 TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
             spots.Add(new Spot(Entrance,SneakWay + "로 빠져나가기",SneakOut,0));
+            // Reaching a bell before its note lets the thief switch it off; the note can then be taken quietly.
+            if (ClueCount() < RequiredClues)
+                foreach (RoomSpot spot in roomSpots)
+                {
+                    if (spot == null || spot.kind != RoomSpotKind.Siren || !spot.gameObject.activeInHierarchy) continue;
+                    // A bell whose own note is already gone has nothing left to guard.
+                    if (spot.clue != null && !spot.clue.activeSelf) continue;
+                    RoomSpot siren = spot;
+                    Vector3 bell = siren.transform.position;
+                    bell.y = area.position.y;
+                    AddStealthTask(bell,"사이렌 끄기",() => true,"",() =>
+                    {
+                        silencedSirens.Add(siren);
+                        StartCoroutine(SilenceMotion(siren.transform));
+                        Notify("딸깍. 사이렌을 몰래 꺼 뒀어요.");
+                    }, hold: SirenHoldSeconds);
+                }
             if (!progress.evidenceDisposed)
             {
                 Vector3 bin;
@@ -1153,7 +1175,7 @@ namespace BreadPrototype
             return null;
         }
 
-        private void AddStealthTask(Vector3 position, string label, Func<bool> ready, string hint, Action complete, Action pressed = null)
+        private void AddStealthTask(Vector3 position, string label, Func<bool> ready, string hint, Action complete, Action pressed = null, float hold = 0)
         {
             Spot spot = null;
             spot = new Spot(position,label,() =>
@@ -1163,7 +1185,7 @@ namespace BreadPrototype
                 spots.Remove(spot);
                 complete();
                 Save();
-            },0);
+            },0) { HoldSeconds = hold };
             spots.Add(spot);
         }
 
@@ -1467,22 +1489,31 @@ namespace BreadPrototype
                 : new[] { "발효 없이 만드는 고소한 시트", "상큼한 과일 맛은 가운데에", "단맛은 속 재료에서만 내기" };
             progress.clues |= 1 << index;
             if (paper != null) paper.SetActive(false);
-            Vector3 alarm = paper != null ? paper.transform.position : hero.position;
-            // The note is wired to a bell placed in the scene: it rings, and everyone on patrol comes to check beside it.
-            if (SirenFor(paper, alarm) is RoomSpot siren)
+            // The note is wired to a bell placed in the scene. Unless the thief switched it off first,
+            // it rings and everyone on patrol storms over, angry, straight at the thief.
+            RoomSpot siren = SirenFor(paper, paper != null ? paper.transform.position : hero.position);
+            if (siren != null && silencedSirens.Contains(siren))
             {
-                StartCoroutine(RingMotion(siren.transform));
-                alarm = FreeSpotNear(siren.transform.position);
+                Notify("사이렌은 조용해요.  단서 · " + notes[index]);
+                Save();
+                return;
             }
-            alarm.y = 0;
-            foreach (Watch watch in watches)
-            {
-                if (watch.Body == null || watch.Chasing) continue;
-                watch.Investigate = alarm;
-                watch.InvestigateUntil = -1;
-            }
-            Notify("삐용삐용! 사이렌이 울렸어요.  단서 · " + notes[index]);
+            if (siren != null) StartCoroutine(RingMotion(siren.transform));
+            alarmClues |= 1 << index;
+            foreach (Watch watch in watches) MakeAngry(watch);
+            Notify("삐용삐용! 사이렌이 울렸어요. 숨어요!  단서 · " + notes[index]);
             Save();
+        }
+
+        private void MakeAngry(Watch watch)
+        {
+            if (watch.Body == null) return;
+            if (!watch.Chasing) NpcGreeter.Startle(watch.Body);
+            watch.Chasing = watch.Angry = true;
+            watch.Suspicion = DetectionThreshold;
+            watch.LastSeen = hero.position;
+            watch.Lost = 0;
+            watch.Path = null;
         }
 
         private RoomSpot SirenFor(GameObject paper, Vector3 near)
@@ -1500,19 +1531,17 @@ namespace BreadPrototype
             return nearest;
         }
 
-        // The bell usually sits on furniture, so the guards stop on open floor next to it.
-        private Vector3 FreeSpotNear(Vector3 p)
+        // A switched-off bell gives one small muffled shiver and settles.
+        private static System.Collections.IEnumerator SilenceMotion(Transform bell)
         {
-            p.y = area.position.y;
-            if (!NpcBlocked(p, .3f)) return p;
-            for (float radius = .6f; radius <= 3f; radius += .3f)
-                for (int i = 0; i < 16; i++)
-                {
-                    float a = i * Mathf.PI / 8;
-                    Vector3 candidate = p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius;
-                    if (!NpcBlocked(candidate, .3f) && (ClampToRoom(candidate) - candidate).sqrMagnitude < .0001f) return candidate;
-                }
-            return p;
+            Quaternion rest = bell.localRotation;
+            const float seconds = .45f;
+            for (float t = 0; t < seconds && bell != null; t += Time.deltaTime)
+            {
+                bell.localRotation = rest * Quaternion.Euler(0, 0, Mathf.Sin(t * 40) * 4 * (1 - t / seconds));
+                yield return null;
+            }
+            if (bell != null) bell.localRotation = rest;
         }
 
         private static System.Collections.IEnumerator RingMotion(Transform bell)
@@ -1533,12 +1562,8 @@ namespace BreadPrototype
             Watch owner = watches[0];
             if (owner.Body == null) return;
             scolding = true;
-            if (!owner.Chasing) NpcGreeter.Startle(owner.Body);
-            owner.Chasing = true;
-            owner.Suspicion = DetectionThreshold;
-            owner.LastSeen = hero.position;
-            owner.Lost = 0;
-            Notify(owner.Body.name + ": 거기 서! 내 쪽지까지 들고 빵을 훔쳐?!");
+            MakeAngry(owner);
+            Notify("앗! " + owner.Body.name + "에게 들켰어요. 화가 나서 다가와요!");
         }
 
         private void ResetGuard()
@@ -1555,8 +1580,7 @@ namespace BreadPrototype
             watch.Next = (start + 1) % watch.Route.Length;
             watch.Body.rotation = Quaternion.LookRotation(watch.Route[watch.Next] - watch.Route[start]);
             watch.Suspicion = watch.Lost = 0;
-            watch.Chasing = false;
-            watch.Investigate = null;
+            watch.Chasing = watch.Angry = false;
             watch.Path = null;
         }
 
@@ -1573,10 +1597,14 @@ namespace BreadPrototype
                 {
                     scolding = false;
                     progress.sampleStolen = false;
-                    string owner = watch.Body.name;
-                    Enter(room,Entrance);
-                    caughtUntil = Now + 1.05f;
-                    Show(owner + ": 내 쪽지를 몰래 들고 다니면서 빵까지 훔치다니! 빵은 돌려받을게. 썩 나가!");
+                    Scold(watch.Body, "내 쪽지를 몰래 들고 다니면서 빵까지 훔치다니! 빵은 돌려받을게. 썩 나가!");
+                    return;
+                }
+                if (watch.Angry && alarmClues != 0)
+                {
+                    // Caught after the siren: the notes picked up since it rang go back where they were.
+                    progress.clues &= ~alarmClues;
+                    Scold(watch.Body, "사이렌이 다 알려 줬어! 내 쪽지는 돌려받을게. 썩 나가!");
                     return;
                 }
                 hero.position = Entrance;
@@ -1589,6 +1617,26 @@ namespace BreadPrototype
             }
         }
 
+        // The guard who caught the thief scolds them face to face, in a bubble with their own portrait,
+        // and once the line is read the thief is sent back to where they came in.
+        private void Scold(Transform guardBody, string line)
+        {
+            string owner = guardBody.name;
+            Vector3 face = Flat(hero.position - guardBody.position);
+            if (face.sqrMagnitude > .01f)
+            {
+                guardBody.rotation = Quaternion.LookRotation(face);
+                hero.rotation = Quaternion.LookRotation(-face);
+            }
+            Show(owner + ": " + line);
+            SetSpeaker(owner, SpeciesOf(guardBody) ?? SpeciesNear(guardBody.position));
+            afterDialogueAction = () =>
+            {
+                Enter(room,Entrance);
+                caughtUntil = Now + 1.05f;
+            };
+        }
+
         private bool AdvanceWatch(Watch watch, bool moving, bool sneaking, float dt)
         {
             Vector3 delta = hero.position - watch.Body.position;
@@ -1597,15 +1645,19 @@ namespace BreadPrototype
                 Vector3.Dot(watch.Body.forward,delta.normalized) > (sneaking ? .78f : .57f);
             bool hears = moving && delta.sqrMagnitude < (Running ? 9f : 2.9f);
             bool visible = hiding == 0 && (sees || hears) && !BlockedSight(watch.Body.position,hero.position);
-            if (scolding && watch == watches[0])
+            if (watch.Angry)
             {
-                // The angry owner knows where the thief is unless they hide; hiding long enough shakes them off.
+                // An angry guard knows where the thief is unless they hide; hiding long enough shakes them off.
                 if (hiding == 0) { watch.LastSeen = hero.position; watch.Lost = 0; }
                 else if ((watch.Lost += dt) >= 4)
                 {
-                    scolding = watch.Chasing = false;
+                    watch.Chasing = watch.Angry = false;
                     watch.Suspicion = 0;
-                    Notify(watch.Body.name + ": 어디 갔지...? 분명 여기 있었는데.");
+                    watch.Path = null;
+                    if (watch == watches[0]) scolding = false;
+                    // Once nobody is angry any more, the thief got away with the notes.
+                    if (!watches[0].Angry && !watches[1].Angry) alarmClues = 0;
+                    Notify(Josa(watch.Body.name, "이", "가") + " 두리번거리다 돌아갔어요.");
                 }
             }
             else if (visible)
@@ -1627,39 +1679,37 @@ namespace BreadPrototype
             }
             if (watch.Chasing && hiding == 0 && delta.sqrMagnitude < .67f && !BlockedSight(watch.Body.position,hero.position))
                 return true;
-            bool investigating = !watch.Chasing && watch.Investigate.HasValue;
-            Vector3 target = watch.Chasing ? watch.LastSeen : investigating ? watch.Investigate.Value : watch.Route[watch.Next];
+            Vector3 target = watch.Chasing ? watch.LastSeen : watch.Route[watch.Next];
             Vector3 direction = target - watch.Body.position;
             if (direction.sqrMagnitude < .09f)
             {
-                if (investigating)
-                {
-                    // Look around the siren spot for a moment, then go back on patrol.
-                    if (watch.InvestigateUntil < 0) watch.InvestigateUntil = Now + 2.6f;
-                    watch.Body.Rotate(0,140*dt,0);
-                    if (Now >= watch.InvestigateUntil) watch.Investigate = null;
-                }
+                if (watch.Angry) watch.Body.Rotate(0,140*dt,0); // looking around where the thief vanished
                 else if (!watch.Chasing) { watch.Next = (watch.Next + 1) % watch.Route.Length; watch.Path = null; }
                 return false;
             }
             float radius = BodyRadius(watch.Body);
-            // Patrol points and the siren spot are walked to around the furniture; a chase heads straight for the thief.
+            // Patrol points are walked to around the furniture; a chase heads straight for the thief,
+            // except an angry guard storming over from behind the furniture, whose path is redrawn as the thief moves on.
             if (!watch.Chasing)
             {
                 Vector3 corner = Flat(Waypoint(ref watch.Path, watch.Body.position, target, radius) - watch.Body.position);
                 if (corner.sqrMagnitude > 1e-6f) direction = corner;
             }
+            else if (watch.Angry && BlockedSight(watch.Body.position, target))
+            {
+                Vector3 goal = watch.Path != null && Flat(watch.Path.Goal - target).sqrMagnitude < 1.44f ? watch.Path.Goal : target;
+                Vector3 corner = Flat(Waypoint(ref watch.Path, watch.Body.position, goal, radius) - watch.Body.position);
+                if (corner.sqrMagnitude > 1e-6f) direction = corner;
+            }
             else watch.Path = null;
             direction.y = 0;
             watch.Body.rotation = Quaternion.LookRotation(direction);
-            float speed = watch.Chasing ? (scolding ? 3.9f : 5.1f) : investigating ? 3.2f : room == Room.Baguette ? 1.85f : 2.35f;
+            float speed = watch.Chasing ? (watch.Angry ? 3.9f : 5.1f) : room == Room.Baguette ? 1.85f : 2.35f;
             Vector3 before = watch.Body.position;
             watch.Body.position = Move(before,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),radius);
             bool stalled = (watch.Body.position - before).sqrMagnitude < 1e-6f;
-            // Furniture in the way of the siren: look around from here instead of pushing against it forever.
-            if (investigating && stalled) watch.Investigate = watch.Body.position;
             // A patrol point that cannot be reached at all is given up rather than walked into.
-            watch.Stalled = stalled && !watch.Chasing && !investigating ? watch.Stalled + dt : 0;
+            watch.Stalled = stalled && !watch.Chasing ? watch.Stalled + dt : 0;
             if (watch.Stalled > 2f) { watch.Next = (watch.Next + 1) % watch.Route.Length; watch.Stalled = 0; watch.Path = null; }
             else if (watch.Stalled > .6f && watch.Stalled - dt <= .6f) watch.Path = null;
             return false;
@@ -1798,7 +1848,8 @@ namespace BreadPrototype
                 if (face.sqrMagnitude > .01f) hero.rotation = Quaternion.LookRotation(face);
                 NpcGreeter greeter = NpcGreeter.Greet(spot.Position, () => mode != ScreenMode.Explore);
                 // The speech bubble shows who is talking, waving.
-                if (mode == ScreenMode.Dialogue) SetSpeaker(greeter);
+                if (mode == ScreenMode.Dialogue)
+                    SetSpeaker(greeter != null ? greeter.SpeakerName : null, SpeciesOf(spot.Body) ?? greeter?.Species ?? SpeciesNear(spot.Position));
             }
         }
 
@@ -1838,7 +1889,7 @@ namespace BreadPrototype
                 Show("몽실의 편지: 몽글공방에서 일손을 구해. 첫 빵을 같이 만들어 보자!\n\n배운 빵은 여기서 연습하고, 가방과 레시피 도감은 Tab으로 열 수 있어요.");
                 return;
             }
-            mode = ScreenMode.Practice;
+            OpenPractice();
         }
 
         private void TalkBaker()
@@ -1866,7 +1917,16 @@ namespace BreadPrototype
         private void TalkResident()
         {
             RefreshDaily();
-            mode = ScreenMode.Daily;
+            int goal = DailyGoals[Mathf.Clamp(progress.dailyKind, 0, DailyGoals.Length - 1)];
+            // 대굴 says hello first; the request sheet opens when the line is closed.
+            Show(progress.dailyState switch
+            {
+                0 => "대굴: 왔구나! 오늘 부탁할 일이 하나 있는데, 들어 볼래?",
+                1 when DailyProgress >= goal => "대굴: 벌써 다 했어? 역시! 보상 챙겨 가.",
+                1 => "대굴: 오늘 부탁은 잘 되고 있어? 한번 확인해 보자.",
+                _ => "대굴: 오늘 의뢰는 끝! 고마워, 내일 또 와 줘.",
+            });
+            afterDialogue = ScreenMode.Daily;
         }
 
         private void TalkStoryResident(int index)
@@ -1972,7 +2032,7 @@ namespace BreadPrototype
                         {
                             if (string.IsNullOrEmpty(spot.line)) { mode = ScreenMode.Shop; return; }
                             Show(spot.speaker + ": " + spot.line);
-                            openShopAfterDialogue = true;
+                            afterDialogue = ScreenMode.Shop;
                         },0));
                         break;
                     case VillageSpotKind.Villager:

@@ -7,7 +7,8 @@ namespace BreadPrototype
     // An interior interaction placed in the scene. The transform's position is where the player presses E
     // (for Vent: where the player appears when sneaking in); visuals can be children.
     // Storage/Planter are for 내 빵집. Vent, TrashBin, SampleTray and Patrol only show up during a break-in.
-    // Siren sits on the bell that rings when its note is picked up; the guards come to check beside it.
+    // Siren sits on the bell that rings when its note is picked up; every guard then storms over to the thief, angry.
+    // The thief can press E at the bell first to switch it off.
     public class RoomSpot : MonoBehaviour
     {
         public RoomSpotKind kind;

@@ -166,11 +166,7 @@ namespace BreadPrototype
             Art("photo_tape", new Rect(393, 523, 431, 146));
             GUI.Label(new Rect(416, 562, 390, 65), cameraReleased ? "게임 화면을 클릭해\n카메라 조작 재개"
                 : "마우스: 회전   휠: 확대·축소   \nF2: 사진 찰칵   Esc: 나가기", photoHelp);
-            if (Now < noticeUntil)
-            {
-                Panel(new Rect(381, 460, 518, 50));
-                Label(394, 466, 492, 38, notice, centeredStyle);
-            }
+            if (Now < noticeUntil) DrawHint(new Rect(241, 461, 798, 48), notice);
         }
     }
 }

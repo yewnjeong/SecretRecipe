@@ -248,35 +248,59 @@ namespace BreadPrototype
             return BakeButton(rect, caption);
         }
 
+        // Spiral notebook from the UI editor's "굽기 (레시피 노트)" screen, with the steps as side tabs.
+        private static readonly Rect RecipeNotebook = new(310, 36, 709, 647);
+        // Each step's screen was laid out on the wide Figma panel; that area (panel coordinates) is scaled
+        // down to fit the notebook page under the title.
+        private static readonly Rect BakeContent = new(26, 145, 748, 515), NotebookPage = new(384, 165, 495, 440);
+
         private void DrawBake()
         {
             if (bakeTitle == null) SetupBakeStyles();
             Recipe recipe = Recipes[bakeRecipe];
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("panel_bg", P(0, 0, 798, 681));
-            BakeLabel(29, 25, 600, 44, Josa(recipe.Name, "을", "를") + " 만들자 !", bakeTitle);
+            Art("recipe_notebook", RecipeNotebook);
+            GUI.Label(new Rect(398, 106, 430, 52), Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle);
+            // The current step's tab is white, the others yellow.
             for (int i = 0; i < StepNames.Length; i++)
             {
-                Rect tab = P(27 + i * 124, 82, 119, 39);
-                Art(i == (int)step ? "tab_active" : i < (int)step ? "tab_done" : "tab_todo", tab);
-                GUI.Label(P(27 + i * 124, 82, 119, 41), StepNames[i], i == (int)step ? bakeTabActive : bakeTab);
+                bool current = i == (int)step;
+                Rect tab = new(893, 120 + i * 70, 126, 71);
+                Art(current ? "recipe_tab_on" : "recipe_tab_off", tab);
+                GUI.Label(new Rect(tab.x + 8, tab.y + 3, 104, 64), StepNames[i], current ? bakeTabActive : bakeTab);
             }
-            Fill(P(29, 137, 740, 2), BakeLine);
-            Rect close = P(737, 19, 38, 38);
-            Art("btn_close", close);
+            Rect close = new(840, 78, 48, 46);
             if (Clicked(close, close.Contains(pointer)))
             {
                 CloseOverlay();
                 return;
             }
-            switch (step)
+
+            float scale = Mathf.Min(NotebookPage.width / BakeContent.width, NotebookPage.height / BakeContent.height);
+            Vector2 from = P(BakeContent.x, BakeContent.y);
+            Vector2 to = new(NotebookPage.center.x - BakeContent.width * scale / 2, NotebookPage.center.y - BakeContent.height * scale / 2);
+            Vector2 offset = to - from * scale;
+            Matrix4x4 screen = GUI.matrix;
+            Vector2 canvasPointer = pointer;
+            // Draw the step in its own coordinates; the pointer is mapped the same way so clicks and drags line up.
+            GUI.matrix = screen * Matrix4x4.TRS(offset, Quaternion.identity, new Vector3(scale, scale, 1));
+            pointer = (canvasPointer - offset) / scale;
+            try
             {
-                case Step.Ingredients: DrawIngredients(recipe); break;
-                case Step.Knead: DrawKnead(); break;
-                case Step.Shape: DrawShape(recipe); break;
-                case Step.Technique: DrawTechniqueGame(); break;
-                case Step.Oven: DrawOven(); break;
-                case Step.Result: DrawResult(); break;
+                switch (step)
+                {
+                    case Step.Ingredients: DrawIngredients(recipe); break;
+                    case Step.Knead: DrawKnead(); break;
+                    case Step.Shape: DrawShape(recipe); break;
+                    case Step.Technique: DrawTechniqueGame(); break;
+                    case Step.Oven: DrawOven(); break;
+                    case Step.Result: DrawResult(); break;
+                }
+            }
+            finally
+            {
+                GUI.matrix = screen;
+                pointer = canvasPointer;
             }
         }
 

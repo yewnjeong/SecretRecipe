@@ -237,36 +237,27 @@ namespace BreadPrototype
         {
             DrawQuestCard();
             if (mode == ScreenMode.Explore && cameraReleased)
-            {
-                Panel(new Rect(851,652,405,42));
-                Label(867,657,371,31,"게임 화면을 클릭해 시점 조작 재개",smallStyle);
-            }
-            if (Now < noticeUntil)
-            {
-                // Sits above the [E] prompt (y 590) so the two never overlap.
-                Panel(new Rect(381,528,518,50));
-                Label(394,534,492,38,notice,centeredStyle);
-            }
-            if (OnMission)
-            {
-                int count = watches[1].Body != null ? 2 : 1;
-                Panel(new Rect(984,83,272,40+count*43));
-                Label(1000,88,240,25,hiding == 1 ? "숨는 중 · E로 나오기" : Sneaking ? "살금살금 이동 중" : "Shift · 살금살금",smallStyle);
-                for (int i = 0; i < count; i++)
-                {
-                    Watch watch = watches[i];
-                    int y = 115 + i*43;
-                    string state = watch.Chasing ? (watch.Lost > .35f ? "수색 중" : "추격 중!") : watch.Suspicion > 0 ? "의심 중" : "순찰 중";
-                    Label(1000,y,240,25,$"순찰 {i+1}  ·  {state}",smallStyle);
-                    Fill(new Rect(1000,y+27,240,6),C("#D9C5BA"));
-                    Fill(new Rect(1000,y+27,240*Mathf.Clamp01(watch.Suspicion/DetectionThreshold),6),watch.Chasing ? Rose : Gold);
-                }
-            }
+                DrawHint(new Rect(851,652,405,42),"게임 화면을 클릭해 시점 조작 재개");
+            // Sits above the [E] prompt (y 590) so the two never overlap.
+            if (Now < noticeUntil) DrawHint(new Rect(241,534,798,48),notice);
             if (mode != ScreenMode.Explore) return;
             // Only the bottom prompt names what E does; nothing floats over the characters.
             Spot nearest = Nearest();
-            if (nearest != null)
-                DrawInteractPrompt("[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text));
+            if (nearest == null) return;
+            if (hiding == 0 && nearest.HoldSeconds > 0)
+            {
+                DrawInteractPrompt("[E 꾹]  " + nearest.Text);
+                float fill = heldSpot == nearest ? Mathf.Clamp01(held / nearest.HoldSeconds) : 0;
+                Rect bar = new(540,642,200,10);
+                Color tint = GUI.color;
+                GUI.color = new Color(0,0,0,.35f);
+                GUI.DrawTexture(bar,Texture2D.whiteTexture);
+                GUI.color = C("#F6D46F");
+                GUI.DrawTexture(new Rect(bar.x,bar.y,bar.width * fill,bar.height),Texture2D.whiteTexture);
+                GUI.color = tint;
+                return;
+            }
+            DrawInteractPrompt("[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text));
         }
 
 
@@ -372,23 +363,6 @@ namespace BreadPrototype
                 Label(x,478,282,60,known ? FailedBreads[i] : "미발견",centeredStyle);
             }
             Label(196,565,860,46,"창작할 때는 도감에서 배운 제조법을 골라요.",smallStyle);
-        }
-
-        private void DrawPractice()
-        {
-            Panel(new Rect(230,126,820,466));
-            Label(261,147,680,49,"연습 작업대",titleStyle);
-            Label(261,202,742,44,"배운 빵을 다시 만들고 레시피별 성공 횟수를 기록해요.",smallStyle);
-            for (int i = 0; i < Recipes.Length; i++)
-            {
-                bool known = (progress.learned & (1 << i)) != 0;
-                GUI.enabled = known;
-                string label = known ? $"{Recipes[i].Name}  ·  성공 {progress.practiceSuccesses[i]}회" : "(?)";
-                bool selected = Button(new Rect(262 + i/4*386,255 + i%4*62,365,48),label,Gold);
-                GUI.enabled = true;
-                if (selected) { StartPractice(i); return; }
-            }
-            if (Button(new Rect(866,522,146,42),"닫기",Mint)) CloseOverlay();
         }
 
         private void StartFoldLesson()

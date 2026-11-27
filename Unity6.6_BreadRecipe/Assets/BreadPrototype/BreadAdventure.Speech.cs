@@ -7,13 +7,19 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure
     {
         private static readonly Color HudInk = C("#3B2A2F"), SpeakerInk = C("#5E270D"), ContinueInk = C("#A0522D");
+        // Lighter than HudInk, for notices that shouldn't compete with the [E] prompt.
+        private static readonly Color HintInk = C("#7D6A6E");
         private const float TypeCharsPerSecond = 28, PortraitFps = 8;
         private const int PortraitFrames = 8;
+        // Speech bubble size, and where its tail tip sits (x on screen, fraction of the art's width, bottom y).
+        private const float SpeechScale = 1.3f, SpeechTailX = 1130, SpeechTailFraction = .76f, SpeechBottom = 471;
+        // Where the player stands under narration when the layout editor has no "player_dreamy" layer.
+        private static readonly Rect PlayerPortraitArea = new(1012, 464, 237, 418);
 
-        [System.NonSerialized] private GUIStyle hudStory, hudTitle, hudGoal, hudNumber, hudPrompt, speechName, speechText, speechContinue;
+        [System.NonSerialized] private GUIStyle hudStory, hudTitle, hudGoal, hudNumber, hudPrompt, hudHint, speechName, speechText, speechContinue;
 
         // Who is talking (null for letters and other narration) and when the current line started typing.
-        private string speakerName, speakerSpecies;
+        private string speakerName, speakerSpecies, lineSpeaker;
         private float dialogueStart;
 
         private void SetupSpeechStyles()
@@ -26,9 +32,10 @@ namespace BreadPrototype
             hudGoal = HudStyle(regular, 18, TextAnchor.MiddleLeft, HudInk);
             hudNumber = HudStyle(bold, 28, TextAnchor.MiddleCenter, HudInk);
             hudPrompt = HudStyle(bold, 30, TextAnchor.MiddleCenter, HudInk);
-            speechName = HudStyle(bold, 30, TextAnchor.MiddleCenter, SpeakerInk);
-            speechText = HudStyle(regular, 21, TextAnchor.UpperLeft, HudInk);
-            speechContinue = HudStyle(bold, 18, TextAnchor.MiddleRight, ContinueInk);
+            hudHint = HudStyle(bold, 30, TextAnchor.MiddleCenter, HintInk);
+            speechName = HudStyle(bold, Mathf.RoundToInt(30 * SpeechScale), TextAnchor.MiddleCenter, SpeakerInk);
+            speechText = HudStyle(regular, Mathf.RoundToInt(21 * SpeechScale), TextAnchor.UpperLeft, HudInk);
+            speechContinue = HudStyle(bold, Mathf.RoundToInt(18 * SpeechScale), TextAnchor.MiddleRight, ContinueInk);
         }
 
         private static GUIStyle HudStyle(Font font, int size, TextAnchor align, Color color)
@@ -72,13 +79,54 @@ namespace BreadPrototype
             GUI.Label(new Rect(241, 590, 798, 48), text, hudPrompt);
         }
 
+        // Notices and small hints: the [E] prompt's lettering without a panel, in a lighter ink.
+        // A long line shrinks to fit instead of wrapping.
+        private void DrawHint(Rect rect, string text)
+        {
+            if (hudHint == null) SetupSpeechStyles();
+            FitLabel(rect, text, hudHint, 18);
+        }
+
         // ---------- NPC speech ----------
 
-        // Called right after a talk opened the dialogue, with the NPC standing at that spot (or null).
-        private void SetSpeaker(NpcGreeter greeter)
+        // Called right after a talk opened the dialogue, with the NPC standing at that spot (or nulls).
+        // The name written in the line wins over the one read from the scene.
+        private void SetSpeaker(string name, string species)
         {
-            speakerName = greeter != null ? greeter.SpeakerName : null;
-            speakerSpecies = greeter != null ? greeter.Species : null;
+            speakerName = !string.IsNullOrEmpty(lineSpeaker) ? lineSpeaker : name;
+            speakerSpecies = species;
+        }
+
+        // Model kind with a waving portrait, from a model object's name: "Mouse_Rigged" or "HatMouse" -> that species.
+        private string PortraitSpecies(string objectName)
+        {
+            string species = objectName.Replace("_Rigged", "").Replace("(Clone)", "").Trim();
+            return Resources.Load<Texture2D>($"BakeUI/npc/{species}/wave_00") != null ? species : null;
+        }
+
+        // The species of a walking NPC's model (the spot follows its body), e.g. 쿠왕/HatMouse.
+        private string SpeciesOf(Transform body)
+        {
+            if (body == null) return null;
+            foreach (Transform part in body.GetComponentsInChildren<Transform>())
+                if (PortraitSpecies(part.name) is string species) return species;
+            return null;
+        }
+
+        // Model kind of the NPC standing at a spot without an NpcGreeter or a body of its own.
+        private string SpeciesNear(Vector3 spot)
+        {
+            string nearest = null;
+            float best = 2.5f;
+            foreach (Animator animator in FindObjectsByType<Animator>(FindObjectsSortMode.None))
+            {
+                if (hero != null && animator.transform.IsChildOf(hero)) continue;
+                float distance = Vector3.ProjectOnPlane(animator.transform.position - spot, Vector3.up).magnitude;
+                if (distance >= best || PortraitSpecies(animator.name) is not string species) continue;
+                best = distance;
+                nearest = species;
+            }
+            return nearest;
         }
 
         private bool DialogueTyped => (Now - dialogueStart) * TypeCharsPerSecond >= (dialogue?.Length ?? 0);
@@ -99,18 +147,21 @@ namespace BreadPrototype
             bool named = !string.IsNullOrEmpty(speakerName);
 
             // The bubble keeps its bottom (and tail) above the NPC and grows upward for longer lines.
-            Rect textBox = new(906, 303, 288, 96);
-            float needed = speechText.CalcHeight(new GUIContent(text), textBox.width);
-            float grow = Mathf.Max(0, needed - textBox.height) + (named ? 0 : -28);
-            Rect bubble = new(888, 249 - grow, 318, 222 + grow);
+            // Layout offsets are from the 318-wide editor layout, scaled up by SpeechScale around the tail.
+            const float s = SpeechScale;
+            float width = 318 * s, left = SpeechTailX - SpeechTailFraction * width;
+            float textWidth = 288 * s;
+            float needed = speechText.CalcHeight(new GUIContent(text), textWidth);
+            float grow = Mathf.Max(0, needed - 96 * s) + (named ? 0 : -28 * s);
+            Rect bubble = new(left, SpeechBottom - 222 * s - grow, width, 222 * s + grow);
 
             DrawPortrait(new Rect(992, 456, 261, 338));
             Art("dialogue_bubble", bubble);
-            if (named) GUI.Label(new Rect(968, bubble.y + 23, 150, 28), speakerName, speechName);
-            float textTop = bubble.y + (named ? 54 : 26);
-            GUI.Label(new Rect(textBox.x, textTop, textBox.width, needed + 4), text.Substring(0, shown), speechText);
+            if (named) FitLabel(new Rect(left + 50 * s, bubble.y + 23 * s, 210 * s, 28 * s), speakerName, speechName, 20);
+            float textTop = bubble.y + (named ? 54 : 26) * s;
+            GUI.Label(new Rect(left + 18 * s, textTop, textWidth, needed + 4), text.Substring(0, shown), speechText);
 
-            Rect next = new(1032, bubble.yMax - 79, 132, 26);
+            Rect next = new(left + 144 * s, bubble.yMax - 79 * s, 132 * s, 26 * s);
             if (typed)
             {
                 // A gentle blink tells the player the line is complete.
@@ -123,11 +174,14 @@ namespace BreadPrototype
         }
 
         // The talking NPC waving, rendered from its rigged model (Resources/BakeUI/npc/<Species>/wave_XX).
+        // Narration and letters, with no NPC talking, show the player character in the dreamy pose (BakeUI/player/dreamy_XX).
         private void DrawPortrait(Rect area)
         {
-            if (string.IsNullOrEmpty(speakerSpecies)) return;
             int frame = Mathf.FloorToInt(Now * PortraitFps) % PortraitFrames;
-            string name = $"npc/{speakerSpecies}/wave_{frame:00}";
+            bool player = string.IsNullOrEmpty(speakerSpecies);
+            string name = player ? $"player/dreamy_{frame:00}" : $"npc/{speakerSpecies}/wave_{frame:00}";
+            // The player is placed in the UI layout editor (screen "NPC 대화", layer "player_dreamy").
+            if (player) area = UiLayout.Rect("dialogue", "player_dreamy", PlayerPortraitArea);
             if (!bakeArt.TryGetValue(name, out Texture2D texture))
                 bakeArt[name] = texture = Resources.Load<Texture2D>("BakeUI/" + name);
             if (texture == null) return;
