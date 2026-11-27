@@ -26,7 +26,7 @@ namespace BreadPrototype
             if (regular == null) regular = bold;
             shopTitle = HudStyle(bold, 36, TextAnchor.MiddleCenter, HudInk);
             shopStat = HudStyle(bold, 28, TextAnchor.MiddleCenter, ShopCream);
-            shopSoon = HudStyle(bold, 22, TextAnchor.MiddleCenter, ShopSoon);
+            shopSoon = HudStyle(bold, 32, TextAnchor.MiddleCenter, ShopSoon);
             shopName = HudStyle(bold, 26, TextAnchor.MiddleCenter, HudInk);
             shopNote = HudStyle(regular, 18, TextAnchor.MiddleCenter, HudInk);
             shopCaption = HudStyle(bold, 20, TextAnchor.MiddleCenter, HudInk);
@@ -51,8 +51,8 @@ namespace BreadPrototype
             Art("hud_heart", new Rect(953, 120, 27, 27));
             GUI.Label(new Rect(958, 112, 77, 46), progress.goodwill.ToString(), shopStat);
 
-            SlantedLabel(new Rect(288, 276, 194, 58), "Coming soon!", -45, shopSoon);
-            SlantedLabel(new Rect(548, 423, 194, 54), "Coming soon!", -45, shopSoon);
+            SlantedLabel(new Rect(275, 270, 220, 70), "Coming soon!", -45, shopSoon);
+            SlantedLabel(new Rect(535, 415, 220, 70), "Coming soon!", -45, shopSoon);
             ShopCard(ShopTreat, new Rect(585, 258, 116, 56), new Rect(573, 322, 145, 35), 20);
             ShopCard(ShopBait, new Rect(340, 394, 90, 60), new Rect(311, 465, 147, 34), 18);
 

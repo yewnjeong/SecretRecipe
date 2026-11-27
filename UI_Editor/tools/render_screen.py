@@ -1,6 +1,9 @@
 """Render one screen of layout.json to a 1280x720 PNG (for previews outside the editor).
 
-Run:  uv run --no-project --with pillow python -I render_screen.py <screen_key> <out.png>
+Run:  uv run --no-project --with pillow python -I render_screen.py <screen_key> <out.png> [space_key]
+
+space_key defaults to the base space (the first one). Other spaces use their own copy of a screen
+when they have one, and the base screen otherwise - the same way the editor shows them.
 """
 import json
 import sys
@@ -33,19 +36,35 @@ def wrap(draw, text, font, width):
     return lines
 
 
-def render(key: str, out: Path) -> None:
+def space_screens(layout: dict, space: dict) -> list:
+    base = layout["spaces"][0]["screens"]
+    if space is layout["spaces"][0]:
+        return base
+    own = {s["key"]: s for s in space["screens"]}
+    base_keys = {s["key"] for s in base}
+    return [own.get(s["key"], s) for s in base] + [s for s in space["screens"] if s["key"] not in base_keys]
+
+
+def render(key: str, out: Path, space_key: str | None = None) -> None:
     layout = json.loads((EDITOR / "layout.json").read_text("utf-8"))
     manifest = json.loads((EDITOR / "assets" / "manifest.json").read_text("utf-8"))
-    screen = next(s for s in layout["screens"] if s["key"] == key)
+    uploads_file = EDITOR / "assets" / "uploads" / "uploads.json"
+    uploads = json.loads(uploads_file.read_text("utf-8")) if uploads_file.exists() else {}
+    manifest.update({k: v for k, v in uploads.items() if v["kind"] == "image"})
+    backgrounds = {**BACKGROUNDS, **{k: v["file"] for k, v in uploads.items() if v["kind"] == "background"}}
+    space = next(s for s in layout["spaces"] if s["key"] == space_key) if space_key else layout["spaces"][0]
+    screens = space_screens(layout, space)
+    screen = next(s for s in screens if s["key"] == key)
     canvas = Image.new("RGBA", (1280, 720), (216, 216, 216, 255))
-    bg = BACKGROUNDS.get(screen.get("background"))
+    background = space.get("background") if screen.get("background") == "space" else screen.get("background")
+    bg = backgrounds.get(background)
     if bg:
         canvas.alpha_composite(Image.open(EDITOR / bg).convert("RGBA").resize((1280, 720)))
     if screen.get("dim"):
         canvas.alpha_composite(Image.new("RGBA", (1280, 720), (40, 28, 36, int(255 * screen["dim"]))))
     draw = ImageDraw.Draw(canvas)
     # A screen that stays visible underneath (e.g. the HUD during dialogue), minus its explore-only parts.
-    under = next((s for s in layout["screens"] if s["key"] == screen.get("underlay") and s is not screen), None)
+    under = next((s for s in screens if s["key"] == screen.get("underlay") and s is not screen), None)
     layers = [l for l in (under["layers"] if under else []) if not l.get("exploreOnly")] + screen["layers"]
     for layer in layers:
         if layer.get("hidden"):
@@ -95,4 +114,4 @@ def draw_text(draw, layer, x, y, w, h):
 
 
 if __name__ == "__main__":
-    render(sys.argv[1], Path(sys.argv[2]))
+    render(sys.argv[1], Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)

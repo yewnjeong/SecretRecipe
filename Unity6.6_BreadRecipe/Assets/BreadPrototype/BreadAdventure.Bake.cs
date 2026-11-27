@@ -126,7 +126,7 @@ namespace BreadPrototype
         // Never serialized: GUIStyles restored by a script reload ignore font, size and alignment.
         [System.NonSerialized] private GUIStyle bakeTitle, bakeHeading, bakeSection, bakeSmall, bakeCounter, bakeHint, bakeRight, bakeTab, bakeTabActive, bakeButton, bakeStart, bakeCard, bakeNote,
             foldTitle, foldHint, foldLayer, foldTab, nameTitle, nameTitleShop, nameSubtitle, nameLabel, nameText, nameCount, nameButton,
-            menuTitle, menuButton, menuDescription, questRoom, questStory, questName, questGoal, stampTitle, stampHint;
+            menuTitle, menuButton, menuDescription, questRoom, questStory, questName, questGoal;
         private float kneadPulse = -10;
 
         private void SetupBakeStyles()
@@ -166,8 +166,6 @@ namespace BreadPrototype
             questStory = BakeStyle(regular, 18, TextAnchor.UpperRight);
             questName = BakeStyle(bold, 30, TextAnchor.UpperLeft);
             questGoal = BakeStyle(regular, 13, TextAnchor.UpperLeft);
-            stampTitle = BakeStyle(bold, 38, TextAnchor.UpperCenter);
-            stampHint = BakeStyle(bold, 25, TextAnchor.UpperCenter);
         }
 
         private static GUIStyle BakeStyle(Font font, int size, TextAnchor align)
@@ -840,64 +838,6 @@ namespace BreadPrototype
         }
 
         // Explore quest card, drawn from the Figma frame "마을 탐험" (card 362x108 at 24,22).
-        // Pause menu buttons: the Figma green and rose button art behind a centred caption.
-        private bool MenuButton(string art, Rect rect, string caption)
-        {
-            bool hovered = rect.Contains(pointer);
-            Color previous = GUI.color;
-            if (hovered) GUI.color = new Color(1, .96f, .9f);
-            SlicedArt(art, new Rect(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 5), 10);
-            GUI.color = previous;
-            GUI.Label(new Rect(rect.x, rect.y + 2, rect.width, rect.height - 2), caption, menuButton);
-            return Clicked(rect, hovered);
-        }
-
-        // Walk stamp game, drawn from the Figma frame "산책 도장" (panel 954x565 at 163,78).
-#if UNITY_EDITOR
-        // TEMP: screenshot hook.
-        private void DebugStamp(int done)
-        {
-            int[] keys = { 0, 1, 2, 3, 0 };
-            keys.CopyTo(stampSequence, 0);
-            stampProgress = done;
-            feedback = "";
-            mode = ScreenMode.Stamp;
-        }
-#endif
-
-        private void DrawStampGame()
-        {
-            if (bakeTitle == null) SetupBakeStyles();
-            Vector2 o = new(163, 78);
-            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("stamp_panel", new Rect(o.x - 2, o.y - 2, 958, 569));
-            GUI.Label(new Rect(o.x + 36, o.y + 23, 882, 48), "산책 도장", stampTitle);
-            Art("stamp_board", new Rect(o.x + 86, o.y + 109, 781, 247));
-            GUI.Label(new Rect(o.x + 11, o.y + 373, 934, 31), string.IsNullOrEmpty(feedback) ? "순서대로 방향키(WASD)를 눌러요." : feedback, stampHint);
-            for (int i = 0; i < stampSequence.Length; i++)
-            {
-                Rect key = new(o.x + 118 + i * 160, o.y + 423, 78, 78);
-                Art(i == stampProgress ? "stamp_key_orange" : "stamp_key_green", new Rect(key.x - 2, key.y - 2, 82, 83));
-                Matrix4x4 original = GUI.matrix;
-                Rotate(StampArrowAngles[stampSequence[i]], key.center);
-                Art("stamp_arrow", new Rect(key.center.x - 21.5f, key.center.y - 21.5f, 43, 43));
-                GUI.matrix = original;
-            }
-            Rect close = new(o.x + 924, o.y - 14, 38, 38);
-            Art("btn_close", close);
-            if (Clicked(close, close.Contains(pointer))) CloseOverlay();
-        }
-
-        // Pause and restart, drawn from the Figma page "전체 UI · 메뉴".
-        private void DrawPause()
-        {
-            if (bakeTitle == null) SetupBakeStyles();
-            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("pause_panel", new Rect(406, 202, 468, 289));
-            GUI.Label(new Rect(438, 230, 404, 45), "일시 정지", menuTitle);
-            if (MenuButton("menu_btn_green", new Rect(438, 312, 404, 47), "계속하기 [Esc]")) CloseOverlay();
-            else if (MenuButton("menu_btn_rose", new Rect(438, 377, 404, 47), "처음부터 다시 시작")) mode = ScreenMode.Restart;
-        }
 
         // Cafe fold lesson, drawn from the Figma page "전체 UI · 구름카페 버터 층 접기" (panel 840x476 at 220,122).
         private static readonly Vector2 FoldOrigin = new(220, 122);

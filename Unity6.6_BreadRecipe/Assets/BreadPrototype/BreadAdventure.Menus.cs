@@ -3,14 +3,16 @@ using UnityEngine.InputSystem;
 
 namespace BreadPrototype
 {
-    // Restart, the three naming screens and the photo-mode overlay, laid out in the UI layout editor
-    // (UI_Editor/layout.json screens "처음부터 다시", "이름 정하기 (나)/(가게)", "펫 이름 짓기", "사진 모드").
+    // Pause, restart, the three naming screens and the photo-mode overlay, laid out in the UI layout editor
+    // (UI_Editor/layout.json screens "일시 정지", "처음부터 다시", "이름 정하기 (나)/(가게)", "펫 이름 짓기", "사진 모드").
     // The tape buttons and the name field are part of each panel's art; the code draws the words on top.
     public sealed partial class BreadAdventure
     {
         private static readonly Color MenuDim = new(40 / 255f, 28 / 255f, 36 / 255f, .35f), PhotoCream = C("#FFF2DA");
 
-        [System.NonSerialized] private GUIStyle menuHeading, menuBody, menuTape, menuTapeHover, nameHeading, nameBody, nameFieldLabel, nameTyped, nameCounter, photoTitle, photoTitleShadow, photoHelp;
+        private bool pauseHelp; // the pause letter is turned over to the controls page
+
+        [System.NonSerialized] private GUIStyle menuHeading, menuBody, menuTape, menuTapeHover, pauseTitle, pauseTape, pauseTapeHover, helpKey, helpText, nameHeading, nameBody, nameFieldLabel, nameTyped, nameCounter, photoTitle, photoTitleShadow, photoHelp;
 
         private void SetupMenuStyles()
         {
@@ -21,6 +23,11 @@ namespace BreadPrototype
             menuBody = HudStyle(regular, 22, TextAnchor.MiddleCenter, HudInk);
             menuTape = HudStyle(bold, 20, TextAnchor.MiddleCenter, HudInk);
             menuTapeHover = HudStyle(bold, 20, TextAnchor.MiddleCenter, ContinueInk);
+            pauseTitle = HudStyle(bold, 34, TextAnchor.MiddleCenter, HudInk);
+            pauseTape = HudStyle(bold, 22, TextAnchor.MiddleCenter, HudInk);
+            pauseTapeHover = HudStyle(bold, 22, TextAnchor.MiddleCenter, ContinueInk);
+            helpKey = HudStyle(bold, 20, TextAnchor.MiddleRight, HudInk);
+            helpText = HudStyle(regular, 20, TextAnchor.MiddleLeft, HudInk);
             nameHeading = HudStyle(bold, 38, TextAnchor.MiddleCenter, HudInk);
             nameBody = HudStyle(regular, 22, TextAnchor.MiddleCenter, HudInk);
             nameFieldLabel = HudStyle(bold, 20, TextAnchor.MiddleLeft, HudInk);
@@ -40,6 +47,57 @@ namespace BreadPrototype
             FitLabel(caption, text, hovered ? menuTapeHover : menuTape, 14);
             GUI.color = previous;
             return enabled && Clicked(tape, hovered);
+        }
+
+        // ---------- 일시 정지 ----------
+
+        private static readonly (string key, string what)[] HelpLines =
+        {
+            ("WASD / 방향키", "걷기"),
+            ("Shift / Ctrl", "살금살금 / 달리기"),
+            ("마우스", "카메라 돌리기"),
+            ("E", "말 걸기, 줍기, 들어가기"),
+            ("Tab", "가방, 레시피, 앨범"),
+            ("F2", "사진 모드"),
+            ("Esc", "일시 정지"),
+        };
+
+        private void DrawPause()
+        {
+            if (menuHeading == null) SetupMenuStyles();
+            Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
+            if (pauseHelp)
+            {
+                DrawPauseHelp();
+                return;
+            }
+            Art("menu_pause", new Rect(365, 65, 546, 587));
+            GUI.Label(new Rect(558, 138, 159, 49), "일시 정지", pauseTitle);
+            if (PauseTape(new Rect(505, 233, 266, 60), new Rect(520, 248, 240, 32), "계속하기 [Esc]")) CloseOverlay();
+            else if (PauseTape(new Rect(507, 310, 266, 62), new Rect(515, 323, 250, 39), "처음부터 다시 시작")) mode = ScreenMode.Restart;
+            else if (PauseTape(new Rect(505, 388, 266, 62), new Rect(520, 401, 240, 40), "게임 방법")) pauseHelp = true;
+        }
+
+        // The controls page reuses the restart letter: title on top, the keys in two columns, two tapes below.
+        private void DrawPauseHelp()
+        {
+            Art("menu_restart", new Rect(370, 103, 541, 516));
+            GUI.Label(new Rect(468, 178, 332, 44), "게임 방법", menuHeading);
+            for (int i = 0; i < HelpLines.Length; i++)
+            {
+                float y = 246 + i * 33;
+                GUI.Label(new Rect(420, y, 170, 30), HelpLines[i].key, helpKey);
+                GUI.Label(new Rect(612, y, 260, 30), HelpLines[i].what, helpText);
+            }
+            if (TapeButton(new Rect(436, 492, 160, 52), new Rect(448, 503, 135, 29), "돌아가기")) pauseHelp = false;
+            else if (TapeButton(new Rect(698, 492, 164, 52), new Rect(710, 503, 140, 31), "계속하기")) CloseOverlay();
+        }
+
+        private bool PauseTape(Rect tape, Rect caption, string text)
+        {
+            bool hovered = tape.Contains(pointer);
+            FitLabel(caption, text, hovered ? pauseTapeHover : pauseTape, 16);
+            return Clicked(tape, hovered);
         }
 
         // ---------- 처음부터 다시 ----------

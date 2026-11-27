@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>타이틀 모션</title>
+<style>
+@font-face { font-family: "Gaegu"; font-weight: 700; src: url("fonts/Gaegu-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Gaegu"; font-weight: 400; src: url("fonts/Gaegu-Regular.ttf") format("truetype"); }
+html, body { margin: 0; height: 100%; background: #1d1714; overflow: hidden; font: 13px "Malgun Gothic", system-ui, sans-serif; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #000; }
+#stage canvas { position: absolute; inset: 0; width: 1280px; height: 720px; }
+.ui { position: absolute; }
+.ui img { width: 100%; height: 100%; display: block; }
+.ui.text { display: flex; white-space: pre-wrap; line-height: 1.22; }
+/* chalk doodle on the bricks: grainy text plus a hand-drawn circle or underline */
+.ui.chalk { cursor: pointer; transition: filter .2s; }
+.ui.chalk .txt { display: flex; width: 100%; height: 100%; justify-content: inherit; align-items: inherit; -webkit-text-stroke: 1.5px currentColor; letter-spacing: .04em; text-shadow: 0 0 1px rgba(255,255,255,.5), 2px 3px 0 rgba(60,20,10,.18); }
+.ui.chalk svg { position: absolute; left: -12%; top: -22%; width: 124%; height: 144%; overflow: visible; pointer-events: none; }
+.ui.chalk:hover { filter: drop-shadow(0 0 6px rgba(255,240,200,.7)); }
+#bar { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 5; }
+#bar button, #bar a { font: inherit; border: 0; border-radius: 6px; padding: 6px 12px; background: rgba(255,255,255,.88); color: #2d2622; cursor: pointer; text-decoration: none; }
+#bar label { background: rgba(255,255,255,.88); border-radius: 6px; padding: 6px 10px; display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="ui"></div>
+</div>
+<div id="bar">
+  <label>바람 <input id="wind" type="range" min="0" max="2" step="0.1" value="1"></label>
+  <button id="replay">↺ 다시 보기</button>
+  <a href="index.html">편집기로</a>
+</div>
+<script>
+// Animated title screen: the picture is split into pieces by tools/make_title_motion.py.
+// Everything below works in the 1672x941 picture's pixels and is scaled to the 1280x720 stage.
+const W = 1280, H = 720;
+const $ = id => document.getElementById(id);
+const clamp01 = t => Math.max(0, Math.min(1, t));
+const easeOutBack = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+
+// ---------- timeline (seconds) ----------
+const T = {
+  rattle: [0.7, 1.55],   // door shakes
+  doorOff: [1.55, 1.7],  // door folds down
+  lidOn: [1.66, 2.05],   // open lid + mouth pops out
+  pour: 1.8,             // first item leaves the mailbox
+  gap: 0.035,            // between items
+  // The title is painted on with the brush, a quick swoosh per line: top line, then bottom line.
+  write: [[0.25, 0.85], [0.97, 1.6]],
+  brushRest: [1.6, 1.95],  // brush flicks away and disappears
+  logo: null,            // set after the pour is scheduled
+};
+
+let data, scale, stageScale = 1, t0 = performance.now(), plan = [], uiEls = [];
+const imgs = {};
+function loadImage(src) { return new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; }); }
+
+async function init() {
+  data = await fetch('assets/title/title_motion.json').then(r => r.json());
+  scale = W / data.size[0];
+  const files = ['assets/title/bg_clean.png', 'assets/title/grass_mask.png', data.door.file, data.mouth.file, ...data.items.map(i => i.file)];
+  if (data.closed) files.push(data.closed.file);
+  if (data.closedBackground) files.push(data.closedBackground);
+  await Promise.all(files.map(async f => imgs[f] = await loadImage(f)));
+  initGL();
+  await buildUI();
+  makePlan();
+  fit(); requestAnimationFrame(frame);
+}
+
+// ---------- the pour ----------
+// Letters go first (they lie underneath), then breads, with crumbs sprinkled through.
+function makePlan() {
+  const rnd = mulberry(7);
+  const [hx, hy] = data.hinge;
+  const spawn = { x: hx - 70, y: hy - 60 };
+  const order = { letter: 0, bread: 1, crumb: 2 };
+  const items = data.items.map((it, i) => ({ ...it, i })).sort((a, b) => order[a.kind] - order[b.kind] || (b.x + b.w) - (a.x + a.w));
+  const crumbs = items.filter(i => i.kind === 'crumb'), big = items.filter(i => i.kind !== 'crumb');
+  const seq = [];
+  big.forEach((it, n) => { seq.push(it); if (n % 2 === 1) seq.push(...crumbs.splice(0, 3)); });
+  seq.push(...crumbs);
+  let start = T.pour;
+  plan = seq.map(it => {
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    const dist = Math.hypot(cx - spawn.x, cy - spawn.y);
+    const letter = it.kind === 'letter', crumb = it.kind === 'crumb';
+    const p = {
+      it, start,
+      dur: (crumb ? 0.36 : letter ? 0.72 : 0.5) + dist / 4200 + rnd() * 0.08,
+      from: { x: spawn.x + (rnd() - 0.5) * 30, y: spawn.y + (rnd() - 0.5) * 30 },
+      arc: (crumb ? 80 : 140) + rnd() * 120,
+      spin: (rnd() < 0.5 ? -1 : 1) * (letter ? 0.6 : crumb ? 3 : 1.4) * Math.PI * (0.6 + rnd()),
+      flutter: letter ? 18 + rnd() * 14 : 0,
+      phase: rnd() * 6.28,
+    };
+    start += crumb ? T.gap * 0.45 : T.gap * (letter ? 1.6 : 1.2);
+    return p;
+  });
+  T.logo = Math.max(T.brushRest[1], ...plan.map(p => p.start + p.dur)) + 0.1;
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- 2D layer: door, open lid, flying items ----------
+const fx = $('fx'), g = fx.getContext('2d');
+function drawPiece(img, x, y, w, h) { g.drawImage(img, x, y, w, h); }
+function drawFx(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, fx.width, fx.height);
+  const k = fx.width / data.size[0];
+  g.setTransform(k, 0, 0, k, 0, 0);
+  const [hx, hy] = data.hinge;
+  // Closed mailbox (redrawn art): it hops and rattles, then is swapped for the open one behind
+  // a puff of dust the moment the lid pops.
+  if (data.closed && t < T.doorOff[1]) {
+    const c = data.closed, [px, py] = c.pivot;
+    let rot = 0, lift = 0, sx = 1, sy = 1;
+    if (t > T.rattle[0] && t < T.rattle[1]) {
+      const u = (t - T.rattle[0]) / (T.rattle[1] - T.rattle[0]);
+      const pulse = Math.sin(u * Math.PI * 7) * Math.sin(u * Math.PI);
+      rot = pulse * 0.012; lift = Math.abs(pulse) * 5;
+    }
+    let op = 1;
+    if (t >= T.doorOff[0]) {  // last squash, then gone
+      const u = clamp01((t - T.doorOff[0]) / (T.doorOff[1] - T.doorOff[0]));
+      sx = 1 + 0.05 * Math.sin(u * Math.PI); sy = 1 - 0.05 * Math.sin(u * Math.PI); op = 1 - u;
+    }
+    g.save(); g.globalAlpha = op;
+    g.translate(px, py); g.rotate(rot); g.scale(sx, sy); g.translate(-px, -py - lift);
+    drawPiece(imgs[c.file], c.x, c.y, c.w, c.h);
+    g.restore();
+  }
+  if (data.closed && t >= T.doorOff[0] - 0.05 && t < T.doorOff[0] + 0.6) drawPuff(t - T.doorOff[0] + 0.05);
+  // door: shakes, then folds down at the hinge
+  if (!data.closed && t < T.doorOff[1]) {
+    const d = data.door;
+    g.save();
+    let sy = 1, rot = 0, lift = 0;
+    if (t > T.rattle[0] && t < T.rattle[1]) {
+      const u = (t - T.rattle[0]) / (T.rattle[1] - T.rattle[0]);
+      const pulse = Math.sin(u * Math.PI * 7) * Math.sin(u * Math.PI);
+      rot = pulse * 0.06; lift = Math.abs(pulse) * 4;
+    }
+    if (t >= T.doorOff[0]) sy = 1 - easeOutCubic(clamp01((t - T.doorOff[0]) / (T.doorOff[1] - T.doorOff[0])));
+    g.translate(hx, hy); g.rotate(rot); g.scale(1, Math.max(sy, 0.001)); g.translate(-hx, -hy - lift);
+    drawPiece(imgs[d.file], d.x, d.y, d.w, d.h);
+    g.restore();
+  }
+  // open lid with the letter and croissants in the mouth
+  if (t >= T.lidOn[0]) {
+    const m = data.mouth, u = clamp01((t - T.lidOn[0]) / (T.lidOn[1] - T.lidOn[0]));
+    const s = easeOutBack(u);
+    g.save();
+    g.translate(hx, hy); g.scale(0.55 + 0.45 * s, Math.max(s, 0.001)); g.translate(-hx, -hy);
+    drawPiece(imgs[m.file], m.x, m.y, m.w, m.h);
+    g.restore();
+  }
+  // flying items, in launch order
+  for (const p of plan) {
+    if (t < p.start) continue;
+    const { it } = p, img = imgs[it.file];
+    const u = clamp01((t - p.start) / p.dur);
+    const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+    let x, y, rot, sx = 1, sy = 1;
+    if (u < 1) {
+      const ux = easeOutCubic(u) * 0.35 + u * 0.65;
+      x = p.from.x + (cx - p.from.x) * ux + Math.sin(u * 9 + p.phase) * p.flutter * (1 - u);
+      y = p.from.y + (cy - p.from.y) * u - p.arc * 4 * u * (1 - u);
+      rot = p.spin * (1 - easeOutCubic(u)) + (p.flutter ? Math.sin(u * 11 + p.phase) * 0.35 * (1 - u) : 0);
+      const grow = 0.35 + 0.65 * easeOutCubic(Math.min(1, u * 1.6));
+      sx = sy = grow;
+    } else {
+      // landing squash
+      const v = clamp01((t - p.start - p.dur) / 0.22);
+      const b = Math.sin(v * Math.PI) * (1 - v) * (it.kind === 'crumb' ? 0.1 : 0.2);
+      x = cx; y = cy + b * it.h * 0.25; rot = 0; sx = 1 + b; sy = 1 - b;
+    }
+    g.save();
+    g.translate(x, y + it.h / 2); g.rotate(rot); g.scale(sx, sy); g.translate(0, -it.h / 2);
+    g.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h);
+    g.restore();
+  }
+}
+
+// Dust puff at the mailbox mouth: soft cream circles that swell and fade.
+function drawPuff(u) {
+  const [hx, hy] = data.hinge, rnd = mulberry(11);
+  for (let i = 0; i < 14; i++) {
+    const a = rnd() * Math.PI * 2, d = (40 + rnd() * 90) * easeOutCubic(Math.min(1, u / 0.45));
+    const x = hx - 60 + Math.cos(a) * d * 1.3, y = hy - 90 + Math.sin(a) * d * 0.8;
+    const r = (26 + rnd() * 30) * (0.5 + 0.8 * easeOutCubic(Math.min(1, u / 0.3)));
+    g.globalAlpha = 0.85 * (1 - clamp01((u - 0.15) / 0.45));
+    g.fillStyle = '#fff6e6'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+// ---------- WebGL layer: background with swaying grass ----------
+let gl, prog, uT, uWind, uClosed;
+function initGL() {
+  const c = $('gl');
+  gl = c.getContext('webgl', { premultipliedAlpha: false });
+  if (!gl) { console.warn('WebGL 없음: 잔디가 움직이지 않아요'); return; }
+  const vs = `attribute vec2 p; varying vec2 v; void main(){ v = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
+  // bgClosed: the background with the mailbox painted out, used while the closed mailbox is shown
+  const fs = `precision mediump float; varying vec2 v; uniform sampler2D bg, mask, bgClosed; uniform float t, wind, closed;
+  void main(){
+    float m = texture2D(mask, v).r;
+    // A slow gust rolls across from left to right; small ripples ride on top of it.
+    float gust = pow(.5 + .5 * sin(t * .8 - v.x * 5.), 3.);
+    float bend = sin(t * 2.1 + v.x * 31. + v.y * 52.) * .6 + sin(t * 3.4 + v.x * 73. - v.y * 25.) * .25;
+    float px = (bend * (1.6 + 2.2 * gust) + gust * 2.4) * wind * m;
+    vec2 o = vec2(px / 1672., abs(px) * .25 / 941.);
+    gl_FragColor = closed > .5 ? texture2D(bgClosed, v - o) : texture2D(bg, v - o);
+  }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog); gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  [['bg', 'assets/title/bg_clean.png', 0], ['mask', 'assets/title/grass_mask.png', 1], ['bgClosed', data.closedBackground || 'assets/title/bg_clean.png', 2]].forEach(([name, f, unit]) => {
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgs[f]);
+    for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
+    gl.uniform1i(gl.getUniformLocation(prog, name), unit);
+  });
+  uT = gl.getUniformLocation(prog, 't'); uWind = gl.getUniformLocation(prog, 'wind'); uClosed = gl.getUniformLocation(prog, 'closed');
+}
+function drawGL(t) {
+  if (!gl) { const c = $('gl').getContext('2d'); c.drawImage(imgs['assets/title/bg_clean.png'], 0, 0, c.canvas.width, c.canvas.height); return; }
+  gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+  gl.uniform1f(uT, t); gl.uniform1f(uWind, +$('wind').value);
+  // the open mailbox appears behind the closed one as it fades out (under the dust puff)
+  gl.uniform1f(uClosed, data.closedBackground && t < T.doorOff[0] ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------- logo and text from the layout editor's "title" screen ----------
+const FONTS = { bold: ['Gaegu', 700], regular: ['Gaegu', 400], gothic: ['"Malgun Gothic", sans-serif', 400], gothicBold: ['"Malgun Gothic", sans-serif', 700] };
+async function buildUI() {
+  const [layout, base, uploads] = await Promise.all([fetch('layout.json').then(r => r.json()), fetch('assets/manifest.json').then(r => r.json()),
+    fetch('assets/uploads/uploads.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+  const manifest = { ...base, ...uploads };
+  const screen = layout.spaces[0].screens.find(s => s.key === 'title');
+  const host = $('ui');
+  for (const l of screen?.layers || []) {
+    if (l.hidden || l.asset === 'title_bg') continue;  // the picture itself is drawn by the motion layers
+    const el = document.createElement('div');
+    el.className = 'ui ' + l.type;
+    Object.assign(el.style, { left: l.x + 'px', top: l.y + 'px', width: l.w + 'px', height: l.h + 'px' });
+    if (l.type === 'image') { const img = document.createElement('img'); img.src = manifest[l.asset]?.file || ''; if (l.flipX) img.style.transform = 'scaleX(-1)'; el.appendChild(img); }
+    else {
+      const [fam, weight] = FONTS[l.font] || FONTS.bold;
+      Object.assign(el.style, { fontFamily: fam, fontWeight: weight, fontSize: l.size + 'px', color: l.color, textAlign: l.align,
+        justifyContent: { left: 'flex-start', center: 'center', right: 'flex-end' }[l.align], alignItems: { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[l.valign || 'middle'] });
+      if (l.chalk) {
+        el.classList.add('chalk');
+        el.innerHTML = '<span class="txt"></span>';
+        el.firstChild.textContent = l.text;
+      } else el.textContent = l.text;
+    }
+    el.dataset.rot = l.rotation || 0; el.dataset.op = l.opacity ?? 1; el.dataset.kind = l.type;
+    host.appendChild(el); uiEls.push(el);
+    el.layer = l;
+  }
+  // Layers marked motion: "title" get painted on by the one marked motion: "brush".
+  // Without marks, the biggest image is the title (and nothing paints it, it is just wiped on).
+  const images = uiEls.filter(e => e.dataset.kind === 'image');
+  titleEl = images.find(e => e.layer.motion === 'title') || images.sort((a, b) => b.layer.w * b.layer.h - a.layer.w * a.layer.h)[0] || null;
+  brushEl = images.find(e => e.layer.motion === 'brush') || null;
+  if (titleEl) titleEl.dataset.kind = 'title';
+  if (brushEl) { brushEl.dataset.kind = 'brush'; host.appendChild(brushEl); }
+  // The biggest chalk line gets a scribbled circle, the others a wavy underline.
+  const chalk = uiEls.filter(e => e.classList.contains('chalk')).sort((a, b) => b.layer.size - a.layer.size);
+  chalk.forEach((el, n) => {
+    el.dataset.kind = 'chalk'; el.chalkIndex = n;
+    const path = n === 0
+      ? 'M 14 50 C 8 22, 40 6, 50 8 S 96 16, 95 50 S 70 94, 46 92 S 4 76, 9 44 S 30 10, 58 12'
+      : 'M 10 82 Q 20 74, 30 82 T 50 82 T 70 82 T 90 80';
+    el.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="${el.layer.color}" stroke-width="${n === 0 ? 2.4 : 3}" stroke-linecap="round" vector-effect="non-scaling-stroke" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>`);
+    const sw = n === 0 ? 6 : 5;
+    el.querySelector('path').style.strokeWidth = sw + 'px';
+    for (const part of [el.firstChild, el.querySelector('svg')]) {
+      part.style.webkitMaskImage = part.style.maskImage = `url(${CHALK})`;
+    }
+  });
+}
+// Chalk grain: white with lots of tiny gaps and faint diagonal scratches, used as a mask.
+const CHALK = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const g = c.getContext('2d'), rnd = mulberry(3);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 160);
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 1100; i++) { g.globalAlpha = 0.25 + rnd() * 0.6; g.fillRect(rnd() * 160, rnd() * 160, 1 + rnd() * 1.6, 1 + rnd() * 1.2); }
+  g.globalAlpha = 0.45; g.lineWidth = 1;
+  for (let i = 0; i < 40; i++) { const x = rnd() * 160, y = rnd() * 160; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10 + rnd() * 20, y - 4 - rnd() * 8); g.stroke(); }
+  return c.toDataURL();
+})();
+// Chalk lines are scribbled on left to right one after another, then their circle/underline is drawn.
+function drawChalk(el, t) {
+  const start = T.logo + el.chalkIndex * 0.45, u = clamp01((t - start) / 0.45), d = clamp01((t - start - 0.4) / 0.5);
+  const edge = (u * 115 - 8).toFixed(1);
+  const m = `url(${CHALK}), linear-gradient(95deg, #000 ${edge}%, transparent ${+edge + 8}%)`;
+  const txt = el.firstChild;
+  Object.assign(txt.style, { webkitMaskImage: m, maskImage: m, webkitMaskComposite: 'source-in', maskComposite: 'intersect', webkitMaskSize: '160px 160px, 100% 100%', maskSize: '160px 160px, 100% 100%', webkitMaskRepeat: 'repeat, no-repeat', maskRepeat: 'repeat, no-repeat' });
+  el.querySelector('path').setAttribute('stroke-dashoffset', 1 - easeInOut(d));
+  el.querySelector('svg').style.opacity = d > 0 ? 1 : 0;
+  el.style.opacity = 0.93 * +el.dataset.op;
+  el.style.transform = `rotate(${el.dataset.rot}deg)`;
+}
+let titleEl = null, brushEl = null;
+// Where the title is split into its two painted lines (fraction of its height) and the brush tip
+// inside the brush picture (fraction of its size: the bristles at the lower left).
+const LINE_SPLIT = 0.485, BRUSH_TIP = [0.12, 0.86];
+const easeInOut = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+function drawTitle(t) {
+  if (!titleEl) return;
+  const p = T.write.map(([a, b]) => easeInOut(clamp01((t - a) / (b - a))));
+  // reveal edge runs a little ahead of the brush and is slanted like a bristle stroke
+  const edge = u => (u * 112 - 8).toFixed(1);
+  const m = `linear-gradient(100deg, #000 ${edge(p[0])}%, transparent ${+edge(p[0]) + 7}%), linear-gradient(100deg, #000 ${edge(p[1])}%, transparent ${+edge(p[1]) + 7}%)`;
+  Object.assign(titleEl.style, { webkitMaskImage: m, maskImage: m, webkitMaskSize: `100% ${LINE_SPLIT * 100}%, 100% ${(1 - LINE_SPLIT) * 100 + 0.5}%`, maskSize: `100% ${LINE_SPLIT * 100}%, 100% ${(1 - LINE_SPLIT) * 100 + 0.5}%`,
+    webkitMaskPosition: 'left top, left bottom', maskPosition: 'left top, left bottom', webkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', opacity: titleEl.dataset.op, transform: `rotate(${titleEl.dataset.rot}deg)` });
+  if (!brushEl) return;
+  const L = titleEl.layer, B = brushEl.layer;
+  const tipAt = (line, u) => ({  // brush tip on the paint edge, bobbing up and down like strokes
+    x: L.x + L.w * (u * 1.12 - 0.08),
+    y: L.y + L.h * (line ? 0.5 + (1 - LINE_SPLIT) / 2 : LINE_SPLIT / 2) + Math.sin(u * Math.PI * 9) * L.h * 0.11,
+  });
+  let x, y, rot = 0, op = 1;
+  const [w0] = T.write[0], [w1a] = T.write[1], [r0, r1] = T.brushRest;
+  if (t < w1a) {
+    const line0 = tipAt(0, p[0]);
+    if (t > T.write[0][1]) {  // quick hop back to the start of the second line
+      const u = easeInOut(clamp01((t - T.write[0][1]) / (w1a - T.write[0][1]))), to = tipAt(1, 0);
+      x = line0.x + (to.x - line0.x) * u; y = line0.y + (to.y - line0.y) * u - Math.sin(u * Math.PI) * 40;
+    } else ({ x, y } = line0);
+    op = clamp01((t - w0 + 0.15) / 0.15);
+  } else if (t < r0) ({ x, y } = tipAt(1, p[1]));
+  else {  // done: a last flick up and to the right, fading out
+    const from = tipAt(1, 1), u = clamp01((t - r0) / (r1 - r0)), e = easeOutCubic(u);
+    x = from.x + 90 * e; y = from.y - 110 * e; rot = 35 * e; op = 1 - u;
+  }
+  if (t < r0) rot = Math.sin(t * 30) * 6 - 8;  // the brush wiggles while painting
+  brushEl.style.display = op <= 0 ? 'none' : '';
+  Object.assign(brushEl.style, { left: (x - B.w * BRUSH_TIP[0]) + 'px', top: (y - B.h * BRUSH_TIP[1]) + 'px', opacity: op * brushEl.dataset.op,
+    transformOrigin: `${BRUSH_TIP[0] * 100}% ${BRUSH_TIP[1] * 100}%`, transform: `rotate(${+brushEl.dataset.rot + rot}deg)` });
+}
+// Images (the logo) drop in with a bounce after the pour; text fades in after them and bobs gently.
+function drawUI(t) {
+  drawTitle(t);
+  uiEls.forEach((el, n) => {
+    if (el === titleEl || el === brushEl) return;
+    if (el.dataset.kind === 'chalk') return drawChalk(el, t);
+    const text = el.dataset.kind === 'text';
+    const start = T.logo + (text ? 0.55 : 0) + n * 0.05;
+    const u = clamp01((t - start) / (text ? 0.5 : 0.7));
+    let y = 0, s = 1, op = +el.dataset.op;
+    if (text) { op *= u; y = (1 - u) * 14 + (u >= 1 ? Math.sin((t - start) * 2.6) * 3 : 0); }
+    else { s = 0.3 + 0.7 * easeOutBack(u); y = (1 - easeOutCubic(u)) * -260; op *= Math.min(1, u * 3); }
+    el.style.opacity = op;
+    el.style.transform = `translateY(${y}px) scale(${s}) rotate(${el.dataset.rot}deg)`;
+  });
+}
+
+// ---------- loop ----------
+function frame(now) {
+  // ?t=2.4 in the address (or window.freezeAt) holds the animation at that second, for checking one frame.
+  const t = window.freezeAt ?? (now - t0) / 1000;
+  drawGL(t); drawFx(t); drawUI(t);
+  requestAnimationFrame(frame);
+}
+function fit() {
+  stageScale = Math.min(innerWidth / W, innerHeight / H);
+  const st = $('stage');
+  st.style.transform = `scale(${stageScale})`;
+  st.style.left = Math.round((innerWidth - W * stageScale) / 2) + 'px';
+  st.style.top = Math.round((innerHeight - H * stageScale) / 2) + 'px';
+  const dpr = Math.min(2, (window.devicePixelRatio || 1) * stageScale);
+  for (const c of [$('gl'), $('fx')]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+}
+addEventListener('resize', fit);
+$('replay').onclick = () => { t0 = performance.now(); };
+const frozen = new URLSearchParams(location.search).get('t');
+if (frozen !== null) window.freezeAt = +frozen;
+// ?bar=0 hides the controls (for saving a clean picture of the screen)
+if (new URLSearchParams(location.search).get('bar') === '0') $('bar').style.display = 'none';
+document.fonts.load('700 20px Gaegu');
+init().catch(e => { document.body.insertAdjacentHTML('beforeend', `<p style="color:#fff;padding:20px">불러오기 실패: ${e.message}</p>`); });
+</script>
+</body>
+</html>

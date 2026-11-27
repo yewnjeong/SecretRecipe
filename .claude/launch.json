@@ -3,10 +3,17 @@
   "configurations": [
     {
       "name": "ui-editor",
-      "runtimeExecutable": "C:\\Users\\ME\\.local\\bin\\uv.exe",
+      "runtimeExecutable": "C:\\Users\\mbc\\.local\\bin\\uv.exe",
       "runtimeArgs": ["run", "--no-project", "python", "UI_Editor/server.py"],
       "port": 5177,
       "url": "http://127.0.0.1:5177"
+    },
+    {
+      "name": "texture-painter",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["Tools/TexturePainter/server.py"],
+      "port": 5178,
+      "url": "http://127.0.0.1:5178"
     }
   ]
 }

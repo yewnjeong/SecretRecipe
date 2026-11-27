@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캐릭터 텍스처 페인터</title>
+<style>
+  :root {
+    --bg: #1c1d21; --panel: #25272c; --line: #34373e; --text: #e8e8ea; --dim: #9a9ca3;
+    --accent: #c9a7ff; --warn: #ffb36b; --ok: #7fd49a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 "Pretendard", "Malgun Gothic", system-ui, sans-serif; overflow: hidden; }
+  #app { display: flex; height: 100%; }
+  #view { flex: 1; position: relative; min-width: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; outline: none; }
+  #hud { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 12px; pointer-events: none;
+    background: rgba(0,0,0,.35); padding: 6px 10px; border-radius: 6px; }
+  #status { position: absolute; left: 12px; top: 10px; font-size: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(0,0,0,.45); pointer-events: none; }
+  #panel { width: 300px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 14px; }
+  h2 { font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 0 0 64px; color: var(--dim); }
+  .row input[type=range] { flex: 1; }
+  .row .val { width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+  .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  button { background: #30333a; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 8px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #4a4e57; }
+  button.on { background: #3a3150; border-color: var(--accent); color: #fff; }
+  button.primary { background: #4b3c72; border-color: var(--accent); width: 100%; padding: 9px; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  #color { width: 56px; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; cursor: pointer; }
+  #hex { flex: 1; background: #1f2125; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+  .sw { aspect-ratio: 1; border-radius: 5px; border: 1px solid rgba(255,255,255,.15); cursor: pointer; }
+  .sw:hover { outline: 2px solid var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; margin: 5px 0; cursor: pointer; }
+  #parts { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .dirty { color: var(--warn); }
+  .saved { color: var(--ok); }
+  .hint { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  kbd { background: #33363d; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <div id="status">불러오는 중…</div>
+    <div id="hud">왼쪽 드래그: 칠하기 · 오른쪽 드래그: 회전 · 가운데/Shift+오른쪽: 이동 · 휠: 확대</div>
+  </div>
+  <div id="panel">
+    <h2>도구</h2>
+    <div class="tools">
+      <button data-tool="brush" class="on" title="B">브러시</button>
+      <button data-tool="pick" title="I">스포이드</button>
+      <button data-tool="fill" title="F">파츠 채우기</button>
+    </div>
+
+    <h2>색</h2>
+    <div class="row"><input type="color" id="color" value="#5c4438"><input id="hex" value="#5c4438" spellcheck="false"></div>
+    <div class="swatches" id="swatches"></div>
+
+    <h2>브러시</h2>
+    <div class="row"><label>크기</label><input type="range" id="size" min="0.2" max="8" step="0.1" value="1.5"><span class="val" id="sizeV"></span></div>
+    <div class="row"><label>불투명도</label><input type="range" id="opacity" min="0.05" max="1" step="0.05" value="1"><span class="val" id="opacityV"></span></div>
+    <div class="row"><label>경도</label><input type="range" id="hard" min="0" max="0.95" step="0.05" value="0.6"><span class="val" id="hardV"></span></div>
+    <label class="check"><input type="checkbox" id="mirror" checked> 좌우 대칭으로 같이 칠하기 <kbd>X</kbd></label>
+
+    <h2>보기</h2>
+    <label class="check"><input type="checkbox" id="normal" checked> 노말맵(결) 보기 <kbd>N</kbd></label>
+    <label class="check"><input type="checkbox" id="lit" checked> 조명 켜기 (끄면 순수 색만)</label>
+
+    <h2>파츠 표시</h2>
+    <div id="parts"></div>
+    <div class="hint">가려진 곳을 칠할 땐 앞을 가리는 파츠를 꺼 두세요.</div>
+
+    <h2>되돌리기</h2>
+    <div class="tools" style="grid-template-columns:1fr 1fr">
+      <button id="undo">되돌리기 <kbd>Ctrl Z</kbd></button>
+      <button id="redo">다시 <kbd>Ctrl Y</kbd></button>
+    </div>
+
+    <h2>저장</h2>
+    <div id="texstate"></div>
+    <button class="primary" id="save">텍스처 저장 <kbd>Ctrl S</kbd></button>
+    <div class="hint">Player/Textures 의 PNG를 덮어씁니다. 이전 파일은 Textures/_backup 에 자동 백업돼요.</div>
+    <button id="reload" style="width:100%;margin-top:8px">저장된 텍스처 다시 불러오기</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status');
+const setStatus = (t) => { statusEl.textContent = t; };
+
+// ---------- palette (from the concept sheet) ----------
+const PALETTE = ['#5c4438', '#3e2d27', '#fde3d4', '#f4b8b8', '#faf7f2', '#bdaee3', '#fff0a0', '#4a3a3a',
+                 '#ffffff', '#e0d8ef', '#c9a7ff', '#ffd27f', '#a3d9a5', '#9cc7ff', '#e9a1a1', '#2a2224'];
+for (const c of PALETTE) {
+  const d = document.createElement('div'); d.className = 'sw'; d.style.background = c; d.title = c;
+  d.onclick = () => setColor(c); $('swatches').appendChild(d);
+}
+
+// ---------- three setup ----------
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x2b2d33);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 50);
+camera.position.set(0, 0.8, 3.2);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 2 && e.shiftKey) controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+  else controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+}, true);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8590, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(1.2, 2, 2.5); scene.add(key);
+const fillL = new THREE.DirectionalLight(0xffffff, 0.6); fillL.position.set(-2, 1, -1.5); scene.add(fillL);
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+// brush cursor
+const cursor = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
+cursor.renderOrder = 10; cursor.visible = false; scene.add(cursor);
+
+// ---------- textures ----------
+const TEX = {
+  Head: { color: 'Player_Head_BaseColor.png', normal: 'Player_Head_Normal.png', normalScale: 0.6 },
+  Body: { color: 'Player_Body_BaseColor.png', normal: 'Player_Body_Normal.png', normalScale: 1.0 },
+};
+function loadImage(url) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+}
+async function loadColorTexture(set) {
+  const im = await loadImage('/tex/' + set.color + '?t=' + Date.now());
+  const W = im.width, H = im.height;
+  const canvas = set.canvas || document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(im, 0, 0);
+  set.canvas = canvas; set.ctx = ctx; set.W = W; set.H = H;
+  set.img = ctx.getImageData(0, 0, W, H);
+  set.alpha = new Uint8Array(W * H);
+  if (!set.tex) {
+    set.tex = new THREE.CanvasTexture(canvas);
+    set.tex.flipY = false; set.tex.colorSpace = THREE.SRGBColorSpace;
+    set.tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  }
+  set.tex.needsUpdate = true;
+  set.dirty = false; set.rect = null;
+}
+async function loadNormal(set) {
+  const t = await new THREE.TextureLoader().loadAsync('/tex/' + set.normal + '?t=' + Date.now());
+  t.flipY = false; t.colorSpace = THREE.NoColorSpace; set.ntex = t;
+}
+
+// ---------- model ----------
+const parts = [];          // {name, mesh, set, pos(Float32 world), uv(Float32 px), idx, grid}
+const CELL = 0.02;
+function buildPart(mesh, setName) {
+  const set = TEX[setName];
+  const g = mesh.geometry;
+  mesh.updateMatrixWorld(true);
+  const p = g.attributes.position, uvA = g.attributes.uv;
+  const n = p.count, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+    pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+    uv[i * 2] = uvA.getX(i) * set.W; uv[i * 2 + 1] = uvA.getY(i) * set.H;
+  }
+  const idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+  const grid = new Map();
+  for (let t = 0; t < idx.length; t += 3) {
+    let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (let k = 0; k < 3; k++) { const o = idx[t + k] * 3;
+      for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], pos[o + a]); mx[a] = Math.max(mx[a], pos[o + a]); } }
+    for (let x = Math.floor(mn[0] / CELL); x <= Math.floor(mx[0] / CELL); x++)
+      for (let y = Math.floor(mn[1] / CELL); y <= Math.floor(mx[1] / CELL); y++)
+        for (let z = Math.floor(mn[2] / CELL); z <= Math.floor(mx[2] / CELL); z++) {
+          const k = x + ',' + y + ',' + z; let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(t);
+        }
+  }
+  return { name: mesh.name.replace(/^EXP_/, '').replace(/\.\d+$/, ''), mesh, set, setName, pos, uv, idx, grid };
+}
+
+function makeMaterial(set) {
+  const lit = $('lit').checked, nrm = $('normal').checked;
+  if (!lit) return new THREE.MeshBasicMaterial({ map: set.tex });
+  return new THREE.MeshStandardMaterial({ map: set.tex, roughness: 0.85, metalness: 0,
+    normalMap: nrm ? set.ntex : null, normalScale: new THREE.Vector2(set.normalScale, set.normalScale) });
+}
+function refreshMaterials() {
+  const mats = { Head: makeMaterial(TEX.Head), Body: makeMaterial(TEX.Body) };
+  for (const p of parts) { p.mesh.material.dispose?.(); p.mesh.material = mats[p.setName]; }
+}
+
+// ---------- painting core ----------
+const state = { tool: 'brush', color: [92, 68, 56], size: 1.5, opacity: 1, hard: 0.6, mirror: true };
+let stroke = null;   // { sets: Map(set -> {base: Uint8ClampedArray copy, rect}) }
+
+function beginStroke() {
+  stroke = { sets: new Map() };
+}
+function strokeSet(set) {
+  let s = stroke.sets.get(set);
+  if (!s) { s = { base: new Uint8ClampedArray(set.img.data), rect: null }; set.alpha.fill(0); stroke.sets.set(set, s); }
+  return s;
+}
+function growRect(r, x0, y0, x1, y1) {
+  if (!r) return { x0, y0, x1, y1 };
+  r.x0 = Math.min(r.x0, x0); r.y0 = Math.min(r.y0, y0); r.x1 = Math.max(r.x1, x1); r.y1 = Math.max(r.y1, y1); return r;
+}
+function rasterTri(part, t, cx, cy, cz, r, mode) {
+  const set = part.set, W = set.W, H = set.H, idx = part.idx, uv = part.uv, pos = part.pos;
+  const ia = idx[t], ib = idx[t + 1], ic = idx[t + 2];
+  const ax = uv[ia * 2], ay = uv[ia * 2 + 1], bx = uv[ib * 2], by = uv[ib * 2 + 1], qx = uv[ic * 2], qy = uv[ic * 2 + 1];
+  const d = (by - qy) * (ax - qx) + (qx - bx) * (ay - qy);
+  if (Math.abs(d) < 1e-6) return;
+  const eps = Math.min(0.5, 3 / Math.sqrt(Math.abs(d)));
+  let x0 = Math.max(0, Math.floor(Math.min(ax, bx, qx)) - 3), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, qx)) + 3);
+  let y0 = Math.max(0, Math.floor(Math.min(ay, by, qy)) - 3), y1 = Math.min(H - 1, Math.ceil(Math.max(ay, by, qy)) + 3);
+  if (x1 < x0 || y1 < y0) return;
+  const s = strokeSet(set), base = s.base, out = set.img.data, alpha = set.alpha;
+  const [cr, cg, cb] = state.color, op = state.opacity, hard = state.hard;
+  const pa = ia * 3, pb = ib * 3, pc = ic * 3;
+  let touched = false;
+  for (let y = y0; y <= y1; y++) {
+    const py = y + 0.5;
+    for (let x = x0; x <= x1; x++) {
+      const px = x + 0.5;
+      const l1 = ((by - qy) * (px - qx) + (qx - bx) * (py - qy)) / d;
+      const l2 = ((qy - ay) * (px - qx) + (ax - qx) * (py - qy)) / d;
+      const l3 = 1 - l1 - l2;
+      if (l1 < -eps || l2 < -eps || l3 < -eps) continue;
+      let a;
+      if (mode === 'fill') a = 1;
+      else {
+        const wx = l1 * pos[pa] + l2 * pos[pb] + l3 * pos[pc] - cx;
+        const wy = l1 * pos[pa + 1] + l2 * pos[pb + 1] + l3 * pos[pc + 1] - cy;
+        const wz = l1 * pos[pa + 2] + l2 * pos[pb + 2] + l3 * pos[pc + 2] - cz;
+        const dist = Math.sqrt(wx * wx + wy * wy + wz * wz) / r;
+        if (dist >= 1) continue;
+        a = dist <= hard ? 1 : 1 - smooth((dist - hard) / (1 - hard));
+        a *= op;
+      }
+      const i = y * W + x, a8 = Math.round(a * 255);
+      if (a8 <= alpha[i]) continue;
+      alpha[i] = a8; touched = true;
+      const k = i * 4, f = a8 / 255;
+      out[k] = base[k] + (cr - base[k]) * f;
+      out[k + 1] = base[k + 1] + (cg - base[k + 1]) * f;
+      out[k + 2] = base[k + 2] + (cb - base[k + 2]) * f;
+    }
+  }
+  if (touched) { s.rect = growRect(s.rect, x0, y0, x1, y1); set.rect = growRect(set.rect, x0, y0, x1, y1); set.dirty = true; }
+}
+const smooth = (t) => t * t * (3 - 2 * t);
+
+function dab(cx, cy, cz, r) {
+  const seen = new Set();
+  for (const part of parts) {
+    if (!part.mesh.visible) continue;
+    const g = part.grid;
+    for (let x = Math.floor((cx - r) / CELL); x <= Math.floor((cx + r) / CELL); x++)
+      for (let y = Math.floor((cy - r) / CELL); y <= Math.floor((cy + r) / CELL); y++)
+        for (let z = Math.floor((cz - r) / CELL); z <= Math.floor((cz + r) / CELL); z++) {
+          const l = g.get(x + ',' + y + ',' + z); if (!l) continue;
+          for (const t of l) {
+            const key = part.name + t; if (seen.has(key)) continue; seen.add(key);
+            rasterTri(part, t, cx, cy, cz, r, 'dab');
+          }
+        }
+  }
+}
+function paintAt(p) {
+  const r = state.size / 100;
+  dab(p.x, p.y, p.z, r);
+  if (state.mirror && Math.abs(p.x) > r * 0.5) dab(-p.x, p.y, p.z, r);
+}
+function fillPart(part) {
+  beginStroke();
+  const targets = [part];
+  if (state.mirror) {
+    const twin = part.name.endsWith('_L') ? part.name.slice(0, -2) + '_R' : part.name.endsWith('_R') ? part.name.slice(0, -2) + '_L' : null;
+    const tp = parts.find((q) => q.name === twin); if (tp) targets.push(tp);
+  }
+  for (const tp of targets) for (let t = 0; t < tp.idx.length; t += 3) rasterTri(tp, t, 0, 0, 0, 1, 'fill');
+  endStroke();
+}
+function endStroke() {
+  if (!stroke) return;
+  const entry = [];
+  for (const [set, s] of stroke.sets) {
+    if (!s.rect) continue;
+    const { x0, y0, x1, y1 } = s.rect, w = x1 - x0 + 1, h = y1 - y0 + 1;
+    const before = new Uint8ClampedArray(w * h * 4), after = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const o = ((y0 + y) * set.W + x0) * 4;
+      before.set(s.base.subarray(o, o + w * 4), y * w * 4);
+      after.set(set.img.data.subarray(o, o + w * 4), y * w * 4);
+    }
+    entry.push({ set, x0, y0, w, h, before, after });
+  }
+  stroke = null;
+  if (entry.length) { undoStack.push(entry); if (undoStack.length > 40) undoStack.shift(); redoStack.length = 0; }
+  updateUI();
+}
+
+// ---------- undo ----------
+const undoStack = [], redoStack = [];
+function applyPatch(entry, which) {
+  for (const p of entry) {
+    const src = p[which], data = p.set.img.data;
+    for (let y = 0; y < p.h; y++) data.set(src.subarray(y * p.w * 4, (y + 1) * p.w * 4), ((p.y0 + y) * p.set.W + p.x0) * 4);
+    p.set.rect = growRect(p.set.rect, p.x0, p.y0, p.x0 + p.w - 1, p.y0 + p.h - 1); p.set.dirty = true;
+  }
+}
+function undo() { const e = undoStack.pop(); if (!e) return; applyPatch(e, 'before'); redoStack.push(e); flushTextures(true); updateUI(); }
+function redo() { const e = redoStack.pop(); if (!e) return; applyPatch(e, 'after'); undoStack.push(e); flushTextures(true); updateUI(); }
+
+// ---------- upload changed texture regions ----------
+let lastUpload = 0;
+function flushTextures(force) {
+  const now = performance.now();
+  if (!force && now - lastUpload < 120) return;
+  for (const set of Object.values(TEX)) {
+    if (!set.rect) continue;
+    const { x0, y0, x1, y1 } = set.rect, w = x1 - x0 + 1, h = y1 - y0 + 1;
+    set.ctx.putImageData(set.img, 0, 0, x0, y0, w, h);
+    set.tex.needsUpdate = true; set.rect = null; set.unsaved = true;
+  }
+  lastUpload = now;
+}
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function hit(e) {
+  const b = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(parts.filter((p) => p.mesh.visible).map((p) => p.mesh), false);
+  if (!hits.length) return null;
+  const h = hits[0]; h.part = parts.find((p) => p.mesh === h.object); return h;
+}
+function placeCursor(h) {
+  if (!h) { cursor.visible = false; return; }
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  cursor.position.copy(h.point).addScaledVector(n, 0.001);
+  cursor.lookAt(h.point.clone().add(n));
+  const r = state.size / 100; cursor.scale.set(r, r, r);
+  cursor.visible = state.tool === 'brush';
+}
+
+let painting = false, lastP = null, lastScreen = null;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const h = hit(e); if (!h) return;
+  if (state.tool === 'pick') {
+    const set = h.part.set, x = Math.min(set.W - 1, Math.floor(h.uv.x * set.W)), y = Math.min(set.H - 1, Math.floor(h.uv.y * set.H));
+    const k = (y * set.W + x) * 4, d = set.img.data;
+    setColor('#' + [d[k], d[k + 1], d[k + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''));
+    setTool('brush'); return;
+  }
+  if (state.tool === 'fill') { fillPart(h.part); flushTextures(true); return; }
+  el.setPointerCapture(e.pointerId);
+  painting = true; beginStroke(); paintAt(h.point); lastP = h.point.clone();
+  lastScreen = { x: e.clientX, y: e.clientY }; flushTextures(true);
+});
+el.addEventListener('pointermove', (e) => {
+  const h = hit(e); placeCursor(h);
+  if (!painting) return;
+  // walk the screen path from the last event, so fast strokes stay continuous
+  const steps = Math.max(1, Math.ceil(Math.hypot(e.clientX - lastScreen.x, e.clientY - lastScreen.y) / 3));
+  const r = state.size / 100, step = Math.max(r * 0.3, 0.0005);
+  for (let s = 1; s <= steps; s++) {
+    const f = s / steps;
+    const hh = s === steps ? h : hit({ clientX: lastScreen.x + (e.clientX - lastScreen.x) * f, clientY: lastScreen.y + (e.clientY - lastScreen.y) * f });
+    if (!hh) { lastP = null; continue; }
+    if (!lastP || lastP.distanceTo(hh.point) > r * 4) { paintAt(hh.point); lastP = hh.point.clone(); continue; }
+    const n = Math.floor(lastP.distanceTo(hh.point) / step);
+    for (let i = 1; i <= n; i++) paintAt(lastP.clone().lerp(hh.point, i / n));
+    if (n) lastP = hh.point.clone();
+  }
+  lastScreen = { x: e.clientX, y: e.clientY };
+  flushTextures(false);
+});
+const stopPaint = () => { if (!painting) return; painting = false; flushTextures(true); endStroke(); };
+el.addEventListener('pointerup', stopPaint);
+el.addEventListener('pointercancel', stopPaint);
+el.addEventListener('pointerleave', () => { cursor.visible = false; });
+
+// ---------- UI ----------
+function setTool(t) {
+  state.tool = t;
+  document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
+  el.style.cursor = t === 'pick' ? 'crosshair' : t === 'fill' ? 'cell' : 'default';
+}
+document.querySelectorAll('[data-tool]').forEach((b) => b.onclick = () => setTool(b.dataset.tool));
+function setColor(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  $('color').value = hex; $('hex').value = hex;
+  state.color = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+$('color').oninput = (e) => setColor(e.target.value);
+$('hex').onchange = (e) => setColor(e.target.value.trim().startsWith('#') ? e.target.value.trim() : '#' + e.target.value.trim());
+function bindRange(id, key, fmt) {
+  const r = $(id), v = $(id + 'V');
+  const upd = () => { state[key] = parseFloat(r.value); v.textContent = fmt(state[key]); };
+  r.oninput = upd; upd();
+}
+bindRange('size', 'size', (x) => x.toFixed(1) + 'cm');
+bindRange('opacity', 'opacity', (x) => Math.round(x * 100) + '%');
+bindRange('hard', 'hard', (x) => Math.round(x * 100) + '%');
+$('mirror').onchange = (e) => { state.mirror = e.target.checked; };
+$('normal').onchange = refreshMaterials;
+$('lit').onchange = refreshMaterials;
+$('undo').onclick = undo; $('redo').onclick = redo;
+
+function updateUI() {
+  $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length;
+  $('texstate').innerHTML = Object.entries(TEX).map(([k, s]) =>
+    `<div class="row"><span>${k === 'Head' ? '머리 세트' : '몸 세트'}</span>` +
+    `<span class="${s.unsaved || s.dirty ? 'dirty' : 'saved'}" style="margin-left:auto">${s.unsaved || s.dirty ? '수정됨' : '저장됨'}</span></div>`).join('');
+}
+
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); save(); }
+  else if (k === 'b') setTool('brush');
+  else if (k === 'i') setTool('pick');
+  else if (k === 'f') setTool('fill');
+  else if (k === 'x') { $('mirror').checked = !$('mirror').checked; state.mirror = $('mirror').checked; }
+  else if (k === 'n') { $('normal').checked = !$('normal').checked; refreshMaterials(); }
+  else if (k === '[' || k === ']') { const r = $('size'); r.value = Math.max(0.2, Math.min(8, parseFloat(r.value) * (k === ']' ? 1.2 : 1 / 1.2))); r.oninput(); }
+});
+
+// ---------- save / reload ----------
+async function save() {
+  flushTextures(true);
+  const todo = Object.values(TEX).filter((s) => s.unsaved);
+  if (!todo.length) { setStatus('바뀐 텍스처가 없어요'); return; }
+  $('save').disabled = true;
+  try {
+    for (const s of todo) {
+      setStatus(s.color + ' 저장 중…');
+      const blob = await new Promise((res) => s.canvas.toBlob(res, 'image/png'));
+      const r = await fetch('/save/' + s.color, { method: 'POST', body: blob });
+      if (!r.ok) throw new Error(await r.text());
+      s.unsaved = false; s.dirty = false;
+    }
+    setStatus('저장 완료 — Blender에서 이미지 Reload(Alt+R) 하면 반영돼요');
+  } catch (err) { setStatus('저장 실패: ' + err.message); }
+  $('save').disabled = false; updateUI();
+}
+$('save').onclick = save;
+$('reload').onclick = async () => {
+  if (Object.values(TEX).some((s) => s.unsaved) && !confirm('저장 안 한 수정이 사라집니다. 다시 불러올까요?')) return;
+  setStatus('다시 불러오는 중…');
+  for (const s of Object.values(TEX)) await loadColorTexture(s);
+  undoStack.length = 0; redoStack.length = 0; updateUI(); setStatus('저장된 텍스처를 불러왔어요');
+};
+addEventListener('beforeunload', (e) => { if (Object.values(TEX).some((s) => s.unsaved)) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- boot ----------
+(async () => {
+  try {
+    await Promise.all(Object.values(TEX).flatMap((s) => [loadColorTexture(s), loadNormal(s)]));
+    const gltf = await new GLTFLoader().loadAsync('player.glb?t=' + Date.now());
+    const root = gltf.scene; scene.add(root); root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const setName = /Head/.test(o.material.name) ? 'Head' : 'Body';
+      parts.push(buildPart(o, setName));
+    });
+    parts.sort((a, b) => a.name.localeCompare(b.name));
+    refreshMaterials();
+    const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3());
+    controls.target.copy(c); camera.position.set(c.x, c.y + 0.1, c.z + 3.0); controls.update();
+    for (const p of parts) {
+      const lab = document.createElement('label'); lab.className = 'check';
+      lab.innerHTML = `<input type="checkbox" checked> ${p.name}`;
+      lab.querySelector('input').onchange = (e) => { p.mesh.visible = e.target.checked; };
+      $('parts').appendChild(lab);
+    }
+    updateUI(); setStatus('준비 완료 — 왼쪽 드래그로 칠하세요');
+  } catch (err) { console.error(err); setStatus('불러오기 실패: ' + err.message); }
+})();
+
+window.__painter = { TEX, undoStack, redoStack, parts };
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

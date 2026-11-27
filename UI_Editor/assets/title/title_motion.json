@@ -1,0 +1,246 @@
+{
+  "size": [
+    1672,
+    941
+  ],
+  "hinge": [
+    1402,
+    444
+  ],
+  "door": {
+    "file": "assets/title/door_closed.png",
+    "x": 1317,
+    "y": 222,
+    "w": 92,
+    "h": 222
+  },
+  "mouth": {
+    "file": "assets/title/mouth_open.png",
+    "x": 1134,
+    "y": 286,
+    "w": 277,
+    "h": 267
+  },
+  "items": [
+    {
+      "kind": "bread",
+      "file": "assets/title/item_00_bread.png",
+      "x": 202,
+      "y": 474,
+      "w": 203,
+      "h": 199
+    },
+    {
+      "kind": "letter",
+      "file": "assets/title/item_01_letter.png",
+      "x": 183,
+      "y": 597,
+      "w": 256,
+      "h": 173
+    },
+    {
+      "kind": "bread",
+      "file": "assets/title/item_02_bread.png",
+      "x": 527,
+      "y": 617,
+      "w": 168,
+      "h": 136
+    },
+    {
+      "kind": "bread",
+      "file": "assets/title/item_03_bread.png",
+      "x": 718,
+      "y": 525,
+      "w": 109,
+      "h": 107
+    },
+    {
+      "kind": "bread",
+      "file": "assets/title/item_04_bread.png",
+      "x": 1016,
+      "y": 586,
+      "w": 78,
+      "h": 63
+    },
+    {
+      "kind": "letter",
+      "file": "assets/title/item_05_letter.png",
+      "x": 441,
+      "y": 607,
+      "w": 154,
+      "h": 116
+    },
+    {
+      "kind": "letter",
+      "file": "assets/title/item_06_letter.png",
+      "x": 641,
+      "y": 565,
+      "w": 191,
+      "h": 165
+    },
+    {
+      "kind": "letter",
+      "file": "assets/title/item_07_letter.png",
+      "x": 810,
+      "y": 522,
+      "w": 233,
+      "h": 138
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_08_crumb.png",
+      "x": 526,
+      "y": 580,
+      "w": 32,
+      "h": 8
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_09_crumb.png",
+      "x": 567,
+      "y": 580,
+      "w": 18,
+      "h": 15
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_10_crumb.png",
+      "x": 1133,
+      "y": 580,
+      "w": 17,
+      "h": 17
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_11_crumb.png",
+      "x": 1205,
+      "y": 606,
+      "w": 45,
+      "h": 29
+    },
+    {
+      "kind": "letter",
+      "file": "assets/title/item_12_letter.png",
+      "x": 1102,
+      "y": 630,
+      "w": 249,
+      "h": 127
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_13_crumb.png",
+      "x": 1312,
+      "y": 639,
+      "w": 44,
+      "h": 30
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_14_crumb.png",
+      "x": 914,
+      "y": 671,
+      "w": 63,
+      "h": 58
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_15_crumb.png",
+      "x": 1072,
+      "y": 676,
+      "w": 26,
+      "h": 15
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_16_crumb.png",
+      "x": 478,
+      "y": 721,
+      "w": 26,
+      "h": 21
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_17_crumb.png",
+      "x": 775,
+      "y": 721,
+      "w": 34,
+      "h": 23
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_18_crumb.png",
+      "x": 514,
+      "y": 725,
+      "w": 54,
+      "h": 41
+    },
+    {
+      "kind": "bread",
+      "file": "assets/title/item_19_bread.png",
+      "x": 959,
+      "y": 730,
+      "w": 153,
+      "h": 76
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_20_crumb.png",
+      "x": 815,
+      "y": 738,
+      "w": 34,
+      "h": 25
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_21_crumb.png",
+      "x": 667,
+      "y": 761,
+      "w": 29,
+      "h": 20
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_22_crumb.png",
+      "x": 776,
+      "y": 762,
+      "w": 43,
+      "h": 33
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_23_crumb.png",
+      "x": 1333,
+      "y": 767,
+      "w": 27,
+      "h": 18
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_24_crumb.png",
+      "x": 1271,
+      "y": 773,
+      "w": 45,
+      "h": 30
+    },
+    {
+      "kind": "crumb",
+      "file": "assets/title/item_25_crumb.png",
+      "x": 937,
+      "y": 794,
+      "w": 47,
+      "h": 33
+    }
+  ],
+  "closed": {
+    "file": "assets/title/mailbox_closed.png",
+    "x": 1268,
+    "y": 100,
+    "w": 340,
+    "h": 475,
+    "pivot": [
+      1490,
+      555
+    ]
+  },
+  "closedBackground": "assets/title/bg_closed.png"
+}

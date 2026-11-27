@@ -459,5 +459,25 @@
     "w": 256,
     "h": 171,
     "textErased": false
+  },
+  "stamp_slot": {
+    "label": "산책 도장 · 빈 칸",
+    "file": "assets/sprites/stamp_slot.png",
+    "source": "tools/make_stamp_slots.py",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
+  },
+  "stamp_mark": {
+    "label": "산책 도장 · 찍힌 도장",
+    "file": "assets/sprites/stamp_mark.png",
+    "source": "tools/make_stamp_slots.py",
+    "x": 0,
+    "y": 0,
+    "w": 256,
+    "h": 256,
+    "textErased": false
   }
 }

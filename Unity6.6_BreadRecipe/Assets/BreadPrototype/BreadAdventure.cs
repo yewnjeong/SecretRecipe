@@ -7,7 +7,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure : MonoBehaviour
     {
         private enum Room { Village, Home, Bread, Baguette, Cafe, Dessert }
-        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp, Photo, Album }
+        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp, Photo, Album, Title }
         private enum Step { Ingredients, Knead, Shape, Technique, Oven, Result }
 
         private sealed class Recipe
@@ -163,8 +163,7 @@ namespace BreadPrototype
             AddCreatureBody(hero);
             Room initialRoom = (Room)progress.room;
             Enter(initialRoom, PlayerPrefs.HasKey(SaveKey) ? progress.position : Arrival(initialRoom));
-            if (string.IsNullOrEmpty(progress.shopName)) BeginNaming("", "");
-            else if (!progress.prologue) ShowIntro();
+            ShowTitle(); // naming or the intro follow once the player presses 시작하기
         }
 
         private void ShowIntro()
@@ -243,8 +242,14 @@ namespace BreadPrototype
         private void Update()
         {
             if (hero == null) return;
+            UpdateHeroPose();
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
+            if (mode == ScreenMode.Title)
+            {
+                UpdateTitle(keys);
+                return;
+            }
             if (mode is ScreenMode.Naming or ScreenMode.PetNaming)
             {
                 UpdateNameInput(keys);
@@ -263,8 +268,9 @@ namespace BreadPrototype
             }
             if (escape)
             {
-                if (mode == ScreenMode.Explore) mode = ScreenMode.Pause;
+                if (mode == ScreenMode.Explore) { mode = ScreenMode.Pause; pauseHelp = false; }
                 else if (mode == ScreenMode.Restart) mode = ScreenMode.Pause;
+                else if (mode == ScreenMode.Pause && pauseHelp) pauseHelp = false;
                 else CloseOverlay();
                 return;
             }

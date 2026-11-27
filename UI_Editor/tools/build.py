@@ -271,7 +271,15 @@ def build_layout(m: dict) -> dict:
             txt("마우스 회전   휠 확대·축소   WASD 구도   F2 찰칵   Esc 나가기", (380, 560, 850, 610), 18, "regular", name="조작 안내"),
         ], dim=0),
     ]
-    return {"version": 1, "canvas": {"w": 1280, "h": 720}, "screens": screens}
+    for s in screens:
+        if s["background"] == "village":
+            s["background"] = "space"  # each space shows its own play-screen photo
+    # The first space is the base; the others start empty and use the base screens until edited.
+    spaces = [("village", "별가루 마을", "village"), ("home", "내 빵집", None), ("bread", "몽글공방", None),
+              ("baguette", "그믐화덕", None), ("cafe", "구름카페", None), ("dessert", "비밀정원", None)]
+    return {"version": 2, "canvas": {"w": 1280, "h": 720},
+            "spaces": [{"key": k, "title": t, "background": bg, "screens": screens if i == 0 else []}
+                       for i, (k, t, bg) in enumerate(spaces)]}
 
 
 def main(raw: Path) -> None:

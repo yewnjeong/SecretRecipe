@@ -1792,6 +1792,10 @@ namespace BreadPrototype
             // greeting stops once the talk, and any shop it leads to, is over.
             if (mode is ScreenMode.Dialogue or ScreenMode.Shop)
             {
+                talkingToNpc = true;
+                // The thief turns to whoever she is talking to for the ta-da.
+                Vector3 face = Flat(spot.Position - hero.position);
+                if (face.sqrMagnitude > .01f) hero.rotation = Quaternion.LookRotation(face);
                 NpcGreeter greeter = NpcGreeter.Greet(spot.Position, () => mode != ScreenMode.Explore);
                 // The speech bubble shows who is talking, waving.
                 if (mode == ScreenMode.Dialogue) SetSpeaker(greeter);

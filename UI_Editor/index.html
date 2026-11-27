@@ -33,6 +33,24 @@ aside { background: var(--panel); overflow: auto; }
 aside h2 { font-size: 12px; color: var(--muted); margin: 6px 4px 6px; font-weight: bold; letter-spacing: .02em; }
 .screen-item { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; padding: 7px 10px; margin-bottom: 2px; background: transparent; }
 .screen-item.active { background: var(--accent-soft); font-weight: bold; }
+.screen-item { display: flex; align-items: center; gap: 6px; }
+.screen-item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { font-size: 10px; font-weight: normal; border-radius: 3px; padding: 0 4px; white-space: nowrap; }
+.badge.own { background: var(--accent); color: #fff; }
+.badge.only { background: #3a8c5c; color: #fff; }
+#spaceBox { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 10px; background: #fcfaf7; }
+#spaceBox select { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; background: #fff; font-weight: bold; }
+#spaceBox .btns { margin-top: 6px; } #spaceBox .btns button, .mini { padding: 3px 7px; font-size: 12px; }
+#spaceThumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; margin-top: 6px; display: block; }
+#spaceThumbEmpty { margin-top: 6px; aspect-ratio: 16/9; border: 1px dashed #d9c9b4; border-radius: 6px; display: grid; place-items: center; color: var(--muted); font-size: 12px; text-align: center; padding: 6px; cursor: pointer; }
+#screenTools { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 2px; }
+#dropHint { position: absolute; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px; background: rgba(251,233,214,.75); display: none; place-items: center; font-size: 20px; font-weight: bold; color: #a35a12; z-index: 5; pointer-events: none; }
+#stageWrap.dropping #dropHint { display: grid; }
+#stageMsg { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: rgba(255,255,255,.92); border-radius: 10px; padding: 14px 18px; color: var(--muted); font-size: 22px; text-align: center; pointer-events: none; display: none; }
+#assetMenu .sec { grid-column: 1 / -1; font-size: 11px; color: var(--muted); font-weight: bold; margin: 4px 2px 0; }
+#assetMenu .tile { position: relative; }
+#assetMenu .tile .x { position: absolute; right: 2px; top: 2px; padding: 0 5px; font-size: 11px; line-height: 16px; border-radius: 4px; color: var(--danger); background: #fff; }
+#assetMenu .upload { border-style: dashed; color: #a35a12; justify-content: center; min-height: 92px; }
 #stageWrap { grid-area: stage; position: relative; overflow: hidden; display: grid; place-items: center; }
 #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden;
   background: repeating-conic-gradient(#d8d8d8 0 25%, #f2f2f2 0 50%) 0 0 / 24px 24px; box-shadow: 0 6px 30px rgba(0,0,0,.18); user-select: none; }
@@ -43,6 +61,7 @@ aside h2 { font-size: 12px; color: var(--muted); margin: 6px 4px 6px; font-weigh
 .layer img { width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
 .layer.text { display: flex; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.22; }
 #stage.boxes .layer.text { outline: 1px dashed rgba(255,0,140,.55); }
+.layer.chalk span { opacity: .93; -webkit-text-stroke: 1.5px currentColor; letter-spacing: .04em; text-shadow: 0 0 1px rgba(255,255,255,.5), 2px 3px 0 rgba(60,20,10,.18); -webkit-mask-image: var(--chalk); mask-image: var(--chalk); -webkit-mask-size: 160px; mask-size: 160px; }
 .layer.underlay { pointer-events: none; }
 #stage.boxes .layer.text.underlay { outline: none; }
 #grid { position: absolute; inset: 0; pointer-events: none; display: none;
@@ -97,23 +116,35 @@ footer { grid-area: foot; display: flex; gap: 18px; align-items: center; padding
   <button id="tGrid" class="on">격자</button>
   <button id="tSnap" class="on">자석</button>
   <button id="tBoxes" class="on">글자 상자</button>
+  <input type="file" id="fileImage" accept="image/png,image/jpeg,image/webp" multiple hidden>
+  <input type="file" id="fileBg" accept="image/png,image/jpeg,image/webp" hidden>
   <span class="grow"></span>
+  <button onclick="window.open('title.html', '_blank')" title="우체통이 열리고 편지·빵이 쏟아지는 타이틀 화면 (로고·글자는 '타이틀' 화면 배치를 그대로 써요)">▶ 타이틀 모션</button>
   <span id="status">불러오는 중…</span>
   <button id="save" title="Ctrl+S">저장</button>
 </header>
 
 <aside id="left">
+  <h2>공간</h2>
+  <div id="spaceBox">
+    <select id="spaceSel"></select>
+    <div id="spaceThumbWrap"></div>
+    <div class="btns"><button id="spaceBgBtn">배경 사진 바꾸기</button><button id="spaceRename">이름</button><button id="spaceAdd">＋ 공간</button><button id="spaceDel" class="danger">삭제</button></div>
+  </div>
   <h2>화면</h2>
   <div id="screens"></div>
+  <div id="screenTools"><button class="mini" id="screenAdd">＋ 화면</button><button class="mini" id="screenRename">이름</button><button class="mini" id="screenRevert">되돌리기</button><button class="mini danger" id="screenDel">화면 삭제</button></div>
 </aside>
 
 <main id="stageWrap">
+  <div id="dropHint">여기에 놓으면 이미지가 추가돼요</div>
   <div id="stage" class="grid boxes">
     <img id="bg" alt="">
     <div id="dim"></div>
     <div id="layerHost"></div>
     <div id="grid"></div>
     <div class="guide" id="guideV"></div><div class="guide" id="guideH"></div>
+    <div id="stageMsg"></div>
     <div id="sel"><div id="selLabel"></div>
       <div class="h" data-h="nw"></div><div class="h" data-h="n"></div><div class="h" data-h="ne"></div><div class="h" data-h="e"></div>
       <div class="h" data-h="se"></div><div class="h" data-h="s"></div><div class="h" data-h="sw"></div><div class="h" data-h="w"></div>
@@ -125,7 +156,7 @@ footer { grid-area: foot; display: flex; gap: 18px; align-items: center; padding
   <h2>화면 설정</h2>
   <div class="props">
     <label>배경</label>
-    <select id="scrBg"><option value="village">마을 (플레이 화면)</option><option value="village_dialogue">마을 (대화 중)</option><option value="none">없음 (체크무늬)</option></select>
+    <select id="scrBg"></select>
     <label>어둡게</label>
     <input id="scrDim" type="range" min="0" max="0.8" step="0.05">
     <label>함께 보일 화면</label>
@@ -141,39 +172,85 @@ footer { grid-area: foot; display: flex; gap: 18px; align-items: center; padding
 
 <footer>
   <span id="cursor">x –  y –</span>
-  <span>드래그: 이동 · 모서리: 크기 · 방향키: 1px (Shift 10px) · Delete: 삭제 · Ctrl+D: 복제 · 더블클릭: 글자 수정 · 이미지 크기 조절 시 Shift: 비율 풀기</span>
+  <span>드래그: 이동 · 모서리: 크기 · 방향키: 1px (Shift 10px) · Delete: 삭제 · Ctrl+D: 복제 · 더블클릭: 글자 수정 · 이미지 크기 조절 시 Shift: 비율 풀기 · 이미지 파일 끌어다 놓기 / Ctrl+V: 이미지 추가</span>
 </footer>
 
 <script>
 const W = 1280, H = 720;
 const FONTS = { bold: ['Gaegu', 700], regular: ['Gaegu', 400], gothic: ['"Malgun Gothic", sans-serif', 400], gothicBold: ['"Malgun Gothic", sans-serif', 700] };
 const FONT_LABELS = { bold: '개구 굵게', regular: '개구 보통', gothic: '맑은 고딕', gothicBold: '맑은 고딕 굵게' };
-const BACKGROUNDS = { village: 'assets/backgrounds/village.png', village_dialogue: 'assets/backgrounds/village_dialogue.png', none: '' };
+// Built-in backgrounds; backgrounds added from the editor are merged in from assets/uploads/uploads.json.
+const BUILTIN_BG = { village: { label: '마을 (플레이 화면)', file: 'assets/backgrounds/village.png' }, village_dialogue: { label: '마을 (대화 중)', file: 'assets/backgrounds/village_dialogue.png' } };
+let backgrounds = { ...BUILTIN_BG }, uploads = {};
 
-let layout, manifest, screenIndex = 0, selectedId = null;
+// layout.spaces[0] is the base space (별가루 마을). Every other space shows the base screens as they are,
+// unless it keeps its own copy of a screen (same key) in its `screens` — made the first time that
+// screen is edited there. Screens whose key isn't in the base exist only in that space.
+let layout, manifest, baseManifest, spaceIndex = 0, screenKey = null, selectedId = null;
 let undoStack = [], redoStack = [], saveTimer = null, dirty = false;
 // Version of layout.json this window last loaded or saved; kept outside `layout` so undo can't rewind it.
 let rev = 0, conflict = false;
 const opts = { grid: true, snap: true, boxes: true };
 const $ = id => document.getElementById(id);
 const stage = $('stage'), host = $('layerHost');
-const screen = () => layout.screens[screenIndex];
+const base = () => layout.spaces[0];
+const space = () => layout.spaces[spaceIndex];
+function screensOf(sp) {
+  if (sp === base()) return sp.screens;
+  const own = new Map(sp.screens.map(x => [x.key, x]));
+  return [...base().screens.map(b => own.get(b.key) || b), ...sp.screens.filter(x => !base().screens.some(b => b.key === x.key))];
+}
+function screen() { const list = screensOf(space()); return list.find(x => x.key === screenKey) || list[0]; }
+// 'inherited' = shown from the base space; 'own' = this space's copy of a base screen; 'only' = exists only here.
+function screenState(sc, sp = space()) {
+  if (sp === base()) return 'base';
+  if (!sp.screens.includes(sc)) return 'inherited';
+  return base().screens.some(b => b.key === sc.key) ? 'own' : 'only';
+}
 const selected = () => screen().layers.find(l => l.id === selectedId) || null;
 let scale = 1;
 
 // ---------- load / save ----------
 async function load() {
-  const [l, m] = await Promise.all([fetch('layout.json').then(r => r.json()), fetch('assets/manifest.json').then(r => r.json())]);
-  layout = l; manifest = m; rev = l.rev || 0;
-  try { const s = +localStorage.getItem('uiEditor.screen'); if (s >= 0 && s < layout.screens.length) screenIndex = s; } catch {}
-  buildAssetMenu(); renderAll(); setStatus('불러옴');
+  const [l, m, u] = await Promise.all([fetch('layout.json').then(r => r.json()), fetch('assets/manifest.json').then(r => r.json()),
+    fetch('assets/uploads/uploads.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+  layout = l; baseManifest = m; rev = l.rev || 0;
+  setUploads(u);
+  try {
+    const sp = +localStorage.getItem('uiEditor.space'); if (sp >= 0 && sp < layout.spaces.length) spaceIndex = sp;
+    screenKey = localStorage.getItem('uiEditor.screenKey');
+  } catch {}
+  renderAll(); setStatus('불러옴');
 }
+function setUploads(u) {
+  uploads = u; manifest = { ...baseManifest }; backgrounds = { ...BUILTIN_BG };
+  for (const [k, a] of Object.entries(u)) {
+    if (a.kind === 'background') backgrounds[k] = { label: a.label, file: a.file };
+    else manifest[k] = { ...a, x: Math.max(0, Math.round((W - a.w) / 2)), y: Math.max(0, Math.round((H - a.h) / 2)), uploaded: true };
+  }
+  buildAssetMenu();
+}
+function remember() { try { localStorage.setItem('uiEditor.space', spaceIndex); localStorage.setItem('uiEditor.screenKey', screen()?.key || ''); } catch {} }
 
 function snapshot() { return JSON.stringify(layout); }
 function commit(before) {
   if (before === snapshot()) return;
+  const forked = forkIfInherited(before);
   undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
   redoStack = []; markDirty();
+  if (forked) { renderAll(); setStatus(`'${screen().title}' 화면은 이제 ${space().title} 전용 배치예요`); }
+}
+// An edit made while looking at a base screen from another space lands on the base object; move it
+// into that space as its own copy and put the base screen back the way it was.
+function forkIfInherited(before) {
+  const sc = screen();
+  if (!sc || screenState(sc) !== 'inherited') return false;
+  const i = base().screens.indexOf(sc);
+  const orig = JSON.parse(before).spaces[0].screens[i];
+  if (JSON.stringify(orig) === JSON.stringify(sc)) return false;
+  base().screens[i] = orig;
+  space().screens.push(sc);
+  return true;
 }
 function change(fn) { const before = snapshot(); fn(); commit(before); renderAll(); }
 const CONFLICT_MSG = '다른 창에서 먼저 저장됐어요. 새로 고침(F5) 후 다시 수정해 주세요 — 이 창의 변경은 저장되지 않았어요';
@@ -208,21 +285,52 @@ function setStatus(t, err) { const s = $('status'); s.textContent = t; s.classLi
 function updateUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); layout = JSON.parse(undoStack.pop()); fixSelection(); renderAll(); markDirty(); }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); layout = JSON.parse(redoStack.pop()); fixSelection(); renderAll(); markDirty(); }
-function fixSelection() { if (!selected()) selectedId = null; }
+function fixSelection() { if (spaceIndex >= layout.spaces.length) spaceIndex = 0; if (!selected()) selectedId = null; }
+function goTo(si, key) { spaceIndex = Math.min(si, layout.spaces.length - 1); if (key !== undefined) screenKey = key; selectedId = null; remember(); renderAll(); }
 window.addEventListener('beforeunload', e => { if (dirty) { save(); e.preventDefault(); } });
 
 // ---------- rendering ----------
-function renderAll() { renderScreens(); renderStage(); renderLayers(); renderProps(); updateUndo(); }
+function renderAll() { renderSpace(); renderScreens(); renderStage(); renderLayers(); renderProps(); updateUndo(); }
+
+function renderSpace() {
+  const sp = space();
+  $('spaceSel').innerHTML = '';
+  layout.spaces.forEach((x, i) => {
+    const o = document.createElement('option'); o.value = i;
+    const own = i ? x.screens.length : 0;
+    o.textContent = x.title + (i === 0 ? ' (기본)' : own ? ` · 전용 ${own}` : '');
+    $('spaceSel').appendChild(o);
+  });
+  $('spaceSel').value = spaceIndex;
+  const bg = backgrounds[sp.background];
+  $('spaceThumbWrap').innerHTML = bg ? '<img id="spaceThumb" alt="">' : '<div id="spaceThumbEmpty">이 공간의 플레이 화면 사진이 없어요.<br>눌러서 올리기</div>';
+  if (bg) $('spaceThumb').src = bg.file; else $('spaceThumbEmpty').onclick = () => pickBackground('space');
+  $('spaceDel').disabled = spaceIndex === 0;
+}
 
 function renderScreens() {
   $('screens').innerHTML = '';
-  layout.screens.forEach((s, i) => {
+  const cur = screen();
+  for (const s of screensOf(space())) {
     const b = document.createElement('button');
-    b.className = 'screen-item' + (i === screenIndex ? ' active' : '');
-    b.textContent = s.title;
-    b.onclick = () => { screenIndex = i; selectedId = null; try { localStorage.setItem('uiEditor.screen', i); } catch {} renderAll(); };
+    b.className = 'screen-item' + (s === cur ? ' active' : '');
+    const st = screenState(s);
+    b.innerHTML = '<span class="t"></span>' + (st === 'own' ? '<span class="badge own">전용</span>' : st === 'only' ? '<span class="badge only">여기만</span>' : '');
+    b.querySelector('.t').textContent = s.title;
+    b.title = { base: '전용 배치가 없는 공간은 모두 이 배치를 써요', inherited: `${base().title} 배치를 그대로 쓰고 있어요`, own: `${space().title}에서만 쓰는 배치예요`, only: `${space().title}에만 있는 화면이에요` }[st];
+    b.onclick = () => { screenKey = s.key; selectedId = null; remember(); renderAll(); };
     $('screens').appendChild(b);
-  });
+  }
+  const st = cur ? screenState(cur) : 'base';
+  $('screenRevert').style.display = st === 'own' ? '' : 'none';
+  $('screenRevert').textContent = `${base().title} 배치로 되돌리기`;
+  const fixed = !cur || st === 'inherited' || st === 'own';
+  $('screenDel').disabled = fixed; $('screenRename').disabled = fixed;
+  $('screenDel').title = $('screenRename').title = fixed && cur ? `기본 화면은 ${base().title}에서 지우거나 이름을 바꿀 수 있어요` : '';
+}
+function bgFile(s) {
+  if (s.background === 'space') return backgrounds[space().background]?.file || '';
+  return backgrounds[s.background]?.file || '';
 }
 
 function applyLayerStyle(el, l) {
@@ -240,19 +348,31 @@ function applyLayerStyle(el, l) {
     el.style.justifyContent = { left: 'flex-start', center: 'center', right: 'flex-end' }[l.align];
     el.style.alignItems = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[l.valign || 'middle'];
     el.firstChild.textContent = l.text;
+    el.classList.toggle('chalk', !!l.chalk);
   }
 }
+// Grain for the "wall doodle" text style (same look as the title motion page).
+document.documentElement.style.setProperty('--chalk', `url(${(() => {
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 160, 160); g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 1100; i++) { g.globalAlpha = 0.25 + Math.random() * 0.6; g.fillRect(Math.random() * 160, Math.random() * 160, 1 + Math.random() * 1.6, 1 + Math.random() * 1.2); }
+  return c.toDataURL();
+})()})`);
 
 function renderStage() {
   const s = screen();
-  const src = BACKGROUNDS[s.background] || '';
+  const src = bgFile(s);
   $('bg').style.display = src ? '' : 'none'; if (src && !$('bg').src.endsWith(src)) $('bg').src = src;
+  const noBg = s.background === 'space' && !src;
+  $('stageMsg').style.display = noBg ? 'block' : 'none';
+  if (noBg) $('stageMsg').innerHTML = `${esc(space().title)} 플레이 화면 사진이 아직 없어요<br><small>왼쪽 '배경 사진 바꾸기'로 유니티 캡처를 올려 주세요</small>`;
   $('dim').style.opacity = s.dim || 0;
   stage.classList.toggle('grid', opts.grid); stage.classList.toggle('boxes', opts.boxes);
   host.innerHTML = '';
   // Another screen that stays visible underneath this one in the game (e.g. the HUD during dialogue).
   // Its layers are shown read-only; edit them on their own screen.
-  const under = s.underlay && layout.screens.find(x => x.key === s.underlay && x !== s);
+  const under = s.underlay && screensOf(space()).find(x => x.key === s.underlay && x !== s);
   if (under) for (const l of under.layers) {
     if (l.exploreOnly) continue;
     const el = makeLayerEl(l); el.classList.add('underlay'); host.appendChild(el);
@@ -302,15 +422,23 @@ function renderLayers() {
     row.onclick = () => select(l.id);
     box.appendChild(row);
   });
-  $('scrBg').value = s.background || 'none';
+  $('scrBg').innerHTML = [`<option value="space">이 공간 배경 (${esc(space().title)})</option>`,
+    ...Object.entries(backgrounds).map(([k, b]) => `<option value="${k}">${esc(b.label)}</option>`),
+    '<option value="none">없음 (체크무늬)</option>', '<option value="__upload">＋ 새 배경 올리기…</option>'].join('');
+  $('scrBg').value = backgrounds[s.background] || s.background === 'space' ? s.background : 'none';
   $('scrDim').value = s.dim || 0;
-  $('scrUnder').innerHTML = '<option value="">없음</option>' + layout.screens.filter(x => x !== s).map(x => `<option value="${x.key}">${x.title}</option>`).join('');
+  $('scrUnder').innerHTML = '<option value="">없음</option>' + screensOf(space()).filter(x => x !== s).map(x => `<option value="${x.key}">${esc(x.title)}</option>`).join('');
   $('scrUnder').value = s.underlay || '';
-  const under = s.underlay && layout.screens.find(x => x.key === s.underlay);
+  const under = s.underlay && screensOf(space()).find(x => x.key === s.underlay);
   $('underNote').innerHTML = under ? '<div class="note"></div>' : '';
   if (under) $('underNote').firstChild.textContent = `'${under.title}' 요소가 아래에 함께 보여요. 그 요소는 '${under.title}' 화면에서 고치면 여기도 같이 바뀌어요.`;
-  $('scrNote').innerHTML = s.note ? `<div class="note"></div>` : '';
-  if (s.note) $('scrNote').firstChild.textContent = s.note;
+  const st = screenState(s);
+  const stateNote = st === 'inherited' ? `이 화면은 ${base().title} 배치를 그대로 쓰고 있어요. 여기서 고치면 ${space().title} 전용 배치로 따로 저장돼요.`
+    : st === 'own' ? `${space().title} 전용 배치예요. ${base().title}에서 고쳐도 여기는 바뀌지 않아요.`
+    : st === 'base' && layout.spaces.length > 1 ? '기본 배치예요. 전용 배치가 없는 다른 공간도 이 배치를 같이 써요.' : '';
+  const notes = [stateNote, s.note].filter(Boolean);
+  $('scrNote').innerHTML = notes.map(() => '<div class="note"></div>').join('');
+  notes.forEach((t, i) => $('scrNote').children[i].textContent = t);
 }
 
 function num(id, label, value) { return `<div><input type="number" id="${id}" value="${Math.round(value * 10) / 10}"><span>${label}</span></div>`; }
@@ -327,11 +455,12 @@ function renderProps() {
       <label>글꼴</label><select id="pFont">${Object.entries(FONT_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
       <label>글자 크기</label><input type="number" id="pSize" min="6" max="200" value="${l.size}">
       <label>색</label><div style="display:flex;gap:6px"><input type="color" id="pColor" value="${l.color}"><input type="text" id="pColorHex" value="${l.color}" style="flex:1"></div>
+      <label>낙서 효과</label><label style="color:inherit;display:flex;gap:6px;align-items:center"><input type="checkbox" id="pChalk" ${l.chalk ? 'checked' : ''}> 벽에 분필로 쓴 느낌</label>
       <label>가로 정렬</label><div class="seg" id="pAlign">${['left', 'center', 'right'].map(a => `<button data-v="${a}" class="${l.align === a ? 'on' : ''}">${{ left: '왼쪽', center: '가운데', right: '오른쪽' }[a]}</button>`).join('')}</div>
       <label>세로 정렬</label><div class="seg" id="pValign">${['top', 'middle', 'bottom'].map(a => `<button data-v="${a}" class="${(l.valign || 'middle') === a ? 'on' : ''}">${{ top: '위', middle: '가운데', bottom: '아래' }[a]}</button>`).join('')}</div>`;
   } else {
     const a = manifest[l.asset];
-    html += `<label>이미지</label><select id="pAsset">${Object.entries(manifest).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}</select>
+    html += `<label>이미지</label><select id="pAsset">${Object.entries(manifest).map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.uploaded ? ' (내 이미지)' : ''}</option>`).join('')}</select>
       <label>배율</label><div style="display:flex;gap:6px;align-items:center"><input type="number" id="pScale" step="1" value="${Math.round(l.w / a.w * 100)}"><span>%</span></div>
       <label>좌우 반전</label><div><input type="checkbox" id="pFlip" ${l.flipX ? 'checked' : ''}></div>
       <div class="btns"><button id="pRatio">원본 비율로</button><button id="pOrig">원본 위치·크기로</button></div>`;
@@ -353,6 +482,7 @@ function renderProps() {
     $('pColor').oninput = e => { l.color = e.target.value; $('pColorHex').value = l.color; refreshLayer(l); };
     $('pColor').onchange = e => change(() => l.color = e.target.value);
     $('pColorHex').onchange = e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) change(() => l.color = e.target.value); };
+    $('pChalk').onchange = e => change(() => { if (e.target.checked) l.chalk = true; else delete l.chalk; });
     $('pAlign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.align = v); };
     $('pValign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.valign = v); };
   } else {
@@ -478,24 +608,169 @@ $('addText').onclick = () => {
   const l = { id: newId('t'), type: 'text', name: '새 글자', text: '새 글자', x: 540, y: 330, w: 200, h: 60, size: 28, font: 'bold', color: '#3B2A2F', align: 'center', valign: 'middle', opacity: 1, hidden: false, locked: false };
   change(() => screen().layers.push(l)); select(l.id); setTimeout(() => { $('pText')?.focus(); $('pText')?.select(); }, 0);
 };
+function addImageLayer(k) {
+  const a = manifest[k];
+  const k2 = Math.min(1, 900 / a.w, 600 / a.h);
+  const big = a.w > W || a.h > H;
+  const l = { id: newId('i'), type: 'image', name: a.label, asset: k, x: big ? Math.round((W - a.w * k2) / 2) : a.x, y: big ? Math.round((H - a.h * k2) / 2) : a.y, w: Math.round(a.w * k2), h: Math.round(a.h * k2), flipX: false, opacity: 1, hidden: false, locked: false };
+  change(() => screen().layers.push(l)); select(l.id);
+}
 function buildAssetMenu() {
   const menu = $('assetMenu'); menu.innerHTML = '';
-  for (const [k, a] of Object.entries(manifest)) {
-    const b = document.createElement('button');
-    b.innerHTML = `<img alt=""><small></small>`; b.querySelector('img').src = a.file; b.querySelector('small').textContent = a.label;
-    b.onclick = () => {
-      menu.classList.remove('open');
-      const k2 = Math.min(1, 900 / a.w, 600 / a.h);
-      const big = a.w > W || a.h > H;
-      const l = { id: newId('i'), type: 'image', name: a.label, asset: k, x: big ? Math.round((W - a.w * k2) / 2) : a.x, y: big ? Math.round((H - a.h * k2) / 2) : a.y, w: Math.round(a.w * k2), h: Math.round(a.h * k2), flipX: false, opacity: 1, hidden: false, locked: false };
-      change(() => screen().layers.push(l)); select(l.id);
-    };
-    menu.appendChild(b);
+  const up = document.createElement('button');
+  up.className = 'upload'; up.innerHTML = '<b>＋ 내 컴퓨터에서<br>올리기</b><small>PNG · JPG · WEBP</small>';
+  up.onclick = () => { menu.classList.remove('open'); $('fileImage').click(); };
+  menu.appendChild(up);
+  const entries = Object.entries(manifest);
+  for (const [title, list] of [['내 이미지', entries.filter(([, a]) => a.uploaded)], ['기본 UI 이미지', entries.filter(([, a]) => !a.uploaded)]]) {
+    if (!list.length) continue;
+    const h = document.createElement('div'); h.className = 'sec'; h.textContent = title; menu.appendChild(h);
+    for (const [k, a] of list) {
+      const b = document.createElement('button'); b.className = 'tile';
+      b.innerHTML = `<img alt=""><small></small>`; b.querySelector('img').src = a.file; b.querySelector('small').textContent = a.label;
+      b.onclick = () => { menu.classList.remove('open'); addImageLayer(k); };
+      if (a.uploaded) {
+        const x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = '내 이미지에서 빼기';
+        x.onclick = e => { e.stopPropagation(); deleteUpload(k); };
+        b.appendChild(x);
+      }
+      menu.appendChild(b);
+    }
   }
 }
+
+// ---------- uploads ----------
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+function readImage(file) {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('이미지를 읽을 수 없어요')); };
+    img.src = url;
+  });
+}
+// UI pieces: trim fully transparent edges (so the box hugs the picture) and cap the size at 2048 px.
+// Backgrounds: scaled to cover 1920x1080 at most and saved as JPEG.
+async function prepare(file, kind) {
+  const img = await readImage(file);
+  let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
+  if (kind === 'image') {
+    const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, sw, sh).data;
+    let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 >= 0) { sx = x0; sy = y0; sw = x1 - x0 + 1; sh = y1 - y0 + 1; }
+  }
+  const k = kind === 'image' ? Math.min(1, 2048 / Math.max(sw, sh)) : Math.min(1, Math.max(1920 / sw, 1080 / sh));
+  const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return { dataUrl: kind === 'image' ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height };
+}
+async function upload(file, kind) {
+  const label = (file.name || '').replace(/\.[^.]+$/, '') || (kind === 'image' ? '붙여 넣은 이미지' : '새 배경');
+  const r = await fetch('api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, label, ...await prepare(file, kind) }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+  setUploads({ ...uploads, [j.id]: j.asset });
+  return j.id;
+}
+async function uploadImages(files) {
+  files = [...files].filter(f => /^image\/(png|jpeg|webp)$/.test(f.type));
+  if (!files.length) { setStatus('PNG, JPG, WEBP 이미지만 올릴 수 있어요', true); return; }
+  setStatus('이미지 올리는 중…');
+  try { for (const f of files) addImageLayer(await upload(f, 'image')); setStatus(`이미지 ${files.length}개 추가됨`); }
+  catch (e) { setStatus('이미지 올리기 실패: ' + e.message, true); }
+}
+// target 'space' = this space's play-screen photo, 'screen' = only the current screen's background.
+let bgTarget = 'space';
+function pickBackground(target) { bgTarget = target; $('fileBg').click(); }
+async function uploadBackground(file) {
+  setStatus('배경 올리는 중…');
+  try {
+    const id = await upload(file, 'background');
+    if (bgTarget === 'space') change(() => space().background = id);
+    else change(() => screen().background = id);
+    setStatus('배경 바꿈');
+  } catch (e) { setStatus('배경 올리기 실패: ' + e.message, true); renderAll(); }
+}
+function usesOf(k) {
+  const where = [];
+  for (const sp of layout.spaces) {
+    if (sp.background === k) where.push(`${sp.title} 공간 배경`);
+    for (const sc of sp.screens) if (sc.background === k || sc.layers.some(l => l.asset === k)) where.push(`${sp.title} · ${sc.title}`);
+  }
+  return where;
+}
+async function deleteUpload(k) {
+  const where = usesOf(k);
+  if (where.length) { alert(`이 이미지는 아직 쓰이고 있어요:\n- ${where.join('\n- ')}\n\n먼저 거기서 빼 주세요.`); return; }
+  if (!confirm(`'${uploads[k].label}'을(를) 내 이미지에서 뺄까요? (파일은 backups/uploads 에 보관돼요)`)) return;
+  const r = await fetch('api/upload/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: k }) });
+  if (!r.ok) { setStatus('빼기 실패', true); return; }
+  const u = { ...uploads }; delete u[k]; setUploads(u); renderAll(); $('assetMenu').classList.add('open');
+}
+$('fileImage').onchange = e => { uploadImages(e.target.files); e.target.value = ''; };
+$('fileBg').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadBackground(f); else renderAll(); };
+let dragDepth = 0;
+$('stageWrap').addEventListener('dragenter', e => { if (e.dataTransfer.types.includes('Files')) { dragDepth++; $('stageWrap').classList.add('dropping'); } });
+$('stageWrap').addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('stageWrap').classList.remove('dropping'); } });
+$('stageWrap').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+$('stageWrap').addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('stageWrap').classList.remove('dropping'); uploadImages(e.dataTransfer.files); });
+document.addEventListener('paste', e => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const files = [...e.clipboardData.files];
+  if (files.length) { e.preventDefault(); uploadImages(files); }
+});
+
+// ---------- spaces & screens ----------
+$('spaceSel').onchange = e => goTo(+e.target.value);
+$('spaceBgBtn').onclick = () => pickBackground('space');
+$('spaceRename').onclick = () => {
+  const t = prompt('공간 이름', space().title)?.trim();
+  if (t) change(() => space().title = t);
+};
+$('spaceAdd').onclick = () => {
+  const t = prompt('새 공간 이름 (처음엔 모든 화면이 ' + base().title + ' 배치를 그대로 써요)')?.trim();
+  if (!t) return;
+  change(() => layout.spaces.push({ key: newId('sp'), title: t, background: null, screens: [] }));
+  goTo(layout.spaces.length - 1);
+};
+$('spaceDel').onclick = () => {
+  if (spaceIndex === 0) return;
+  const sp = space();
+  if (!confirm(`'${sp.title}' 공간과 이 공간 전용 배치 ${sp.screens.length}개를 지울까요? (실행 취소로 되돌릴 수 있어요)`)) return;
+  change(() => layout.spaces.splice(spaceIndex, 1));
+  goTo(0);
+};
+$('screenAdd').onclick = () => {
+  const where = spaceIndex === 0 ? '모든 공간에 생기는 기본 화면이에요' : `${space().title}에만 생기는 화면이에요`;
+  const t = prompt(`새 화면 이름 (${where})`)?.trim();
+  if (!t) return;
+  const sc = { key: newId('scr'), title: t, background: 'space', dim: 0, note: '', layers: [] };
+  change(() => space().screens.push(sc));
+  goTo(spaceIndex, sc.key);
+};
+$('screenRename').onclick = () => {
+  const sc = screen(); const t = prompt('화면 이름', sc.title)?.trim();
+  if (t) change(() => sc.title = t);
+};
+$('screenRevert').onclick = () => {
+  const sc = screen();
+  if (!confirm(`'${sc.title}'의 ${space().title} 전용 배치를 지우고 ${base().title} 배치로 돌아갈까요? (실행 취소로 되돌릴 수 있어요)`)) return;
+  change(() => space().screens.splice(space().screens.indexOf(sc), 1)); selectedId = null; renderAll();
+};
+$('screenDel').onclick = () => {
+  const sc = screen();
+  const extra = spaceIndex === 0 ? layout.spaces.slice(1).filter(sp => sp.screens.some(x => x.key === sc.key)) : [];
+  const msg = spaceIndex === 0 ? `'${sc.title}' 화면을 모든 공간에서 지울까요?` + (extra.length ? ` (${extra.map(x => x.title).join(', ')}의 전용 배치도 함께 지워져요)` : '') : `'${sc.title}' 화면을 지울까요?`;
+  if (!confirm(msg + ' 실행 취소로 되돌릴 수 있어요.')) return;
+  change(() => { space().screens.splice(space().screens.indexOf(sc), 1); for (const sp of extra) sp.screens = sp.screens.filter(x => x.key !== sc.key); });
+  selectedId = null; screenKey = null; remember(); renderAll();
+};
 $('addImage').onclick = e => { e.stopPropagation(); $('assetMenu').classList.toggle('open'); };
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#assetMenu') && e.target.id !== 'addImage') $('assetMenu').classList.remove('open'); });
-$('scrBg').onchange = e => change(() => screen().background = e.target.value);
+$('scrBg').onchange = e => { if (e.target.value === '__upload') pickBackground('screen'); else change(() => screen().background = e.target.value); };
 $('scrUnder').onchange = e => change(() => { if (e.target.value) screen().underlay = e.target.value; else delete screen().underlay; });
 $('scrDim').oninput = e => { screen().dim = +e.target.value; $('dim').style.opacity = screen().dim; };
 $('scrDim').onchange = (() => { let before = null; $('scrDim').addEventListener('pointerdown', () => before = snapshot()); return e => { screen().dim = +e.target.value; if (before) commit(before); before = null; }; })();

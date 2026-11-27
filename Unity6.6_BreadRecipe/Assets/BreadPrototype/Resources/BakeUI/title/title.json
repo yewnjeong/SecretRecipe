@@ -1,0 +1,301 @@
+{
+ "size": [
+  1672,
+  941
+ ],
+ "hinge": [
+  1402,
+  444
+ ],
+ "background": "BakeUI/title/bg_clean",
+ "grassMask": "BakeUI/title/grass_mask",
+ "door": {
+  "x": 1317,
+  "y": 222,
+  "w": 92,
+  "h": 222,
+  "file": "BakeUI/title/door_closed"
+ },
+ "mouth": {
+  "x": 1134,
+  "y": 286,
+  "w": 277,
+  "h": 267,
+  "file": "BakeUI/title/mouth_open"
+ },
+ "items": [
+  {
+   "kind": "bread",
+   "x": 202,
+   "y": 474,
+   "w": 203,
+   "h": 199,
+   "file": "BakeUI/title/item_00_bread"
+  },
+  {
+   "kind": "letter",
+   "x": 183,
+   "y": 597,
+   "w": 256,
+   "h": 173,
+   "file": "BakeUI/title/item_01_letter"
+  },
+  {
+   "kind": "bread",
+   "x": 527,
+   "y": 617,
+   "w": 168,
+   "h": 136,
+   "file": "BakeUI/title/item_02_bread"
+  },
+  {
+   "kind": "bread",
+   "x": 718,
+   "y": 525,
+   "w": 109,
+   "h": 107,
+   "file": "BakeUI/title/item_03_bread"
+  },
+  {
+   "kind": "bread",
+   "x": 1016,
+   "y": 586,
+   "w": 78,
+   "h": 63,
+   "file": "BakeUI/title/item_04_bread"
+  },
+  {
+   "kind": "letter",
+   "x": 441,
+   "y": 607,
+   "w": 154,
+   "h": 116,
+   "file": "BakeUI/title/item_05_letter"
+  },
+  {
+   "kind": "letter",
+   "x": 641,
+   "y": 565,
+   "w": 191,
+   "h": 165,
+   "file": "BakeUI/title/item_06_letter"
+  },
+  {
+   "kind": "letter",
+   "x": 810,
+   "y": 522,
+   "w": 233,
+   "h": 138,
+   "file": "BakeUI/title/item_07_letter"
+  },
+  {
+   "kind": "crumb",
+   "x": 526,
+   "y": 580,
+   "w": 32,
+   "h": 8,
+   "file": "BakeUI/title/item_08_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 567,
+   "y": 580,
+   "w": 18,
+   "h": 15,
+   "file": "BakeUI/title/item_09_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 1133,
+   "y": 580,
+   "w": 17,
+   "h": 17,
+   "file": "BakeUI/title/item_10_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 1205,
+   "y": 606,
+   "w": 45,
+   "h": 29,
+   "file": "BakeUI/title/item_11_crumb"
+  },
+  {
+   "kind": "letter",
+   "x": 1102,
+   "y": 630,
+   "w": 249,
+   "h": 127,
+   "file": "BakeUI/title/item_12_letter"
+  },
+  {
+   "kind": "crumb",
+   "x": 1312,
+   "y": 639,
+   "w": 44,
+   "h": 30,
+   "file": "BakeUI/title/item_13_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 914,
+   "y": 671,
+   "w": 63,
+   "h": 58,
+   "file": "BakeUI/title/item_14_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 1072,
+   "y": 676,
+   "w": 26,
+   "h": 15,
+   "file": "BakeUI/title/item_15_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 478,
+   "y": 721,
+   "w": 26,
+   "h": 21,
+   "file": "BakeUI/title/item_16_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 775,
+   "y": 721,
+   "w": 34,
+   "h": 23,
+   "file": "BakeUI/title/item_17_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 514,
+   "y": 725,
+   "w": 54,
+   "h": 41,
+   "file": "BakeUI/title/item_18_crumb"
+  },
+  {
+   "kind": "bread",
+   "x": 959,
+   "y": 730,
+   "w": 153,
+   "h": 76,
+   "file": "BakeUI/title/item_19_bread"
+  },
+  {
+   "kind": "crumb",
+   "x": 815,
+   "y": 738,
+   "w": 34,
+   "h": 25,
+   "file": "BakeUI/title/item_20_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 667,
+   "y": 761,
+   "w": 29,
+   "h": 20,
+   "file": "BakeUI/title/item_21_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 776,
+   "y": 762,
+   "w": 43,
+   "h": 33,
+   "file": "BakeUI/title/item_22_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 1333,
+   "y": 767,
+   "w": 27,
+   "h": 18,
+   "file": "BakeUI/title/item_23_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 1271,
+   "y": 773,
+   "w": 45,
+   "h": 30,
+   "file": "BakeUI/title/item_24_crumb"
+  },
+  {
+   "kind": "crumb",
+   "x": 937,
+   "y": 794,
+   "w": 47,
+   "h": 33,
+   "file": "BakeUI/title/item_25_crumb"
+  }
+ ],
+ "closed": {
+  "x": 1268,
+  "y": 100,
+  "w": 340,
+  "h": 475,
+  "file": "BakeUI/title/mailbox_closed",
+  "pivot": [
+   1490,
+   555
+  ]
+ },
+ "closedBackground": "BakeUI/title/bg_closed",
+ "extras": [],
+ "logo": {
+  "x": 295,
+  "y": 17,
+  "w": 597.9,
+  "h": 378,
+  "rot": 0,
+  "opacity": 1,
+  "flip": false,
+  "file": "BakeUI/title/title"
+ },
+ "brush": {
+  "x": 760,
+  "y": 236,
+  "w": 93,
+  "h": 114,
+  "rot": 0,
+  "opacity": 1,
+  "flip": false,
+  "file": "BakeUI/title/brush"
+ },
+ "chalk": [
+  {
+   "text": "시작하기",
+   "x": -72,
+   "y": 74,
+   "w": 442,
+   "h": 211,
+   "hit": [
+    -25,
+    107,
+    348,
+    146
+   ],
+   "file": "BakeUI/title/chalk_0",
+   "doodle": "BakeUI/title/chalk_0_doodle"
+  },
+  {
+   "text": "게임방법",
+   "x": -5,
+   "y": 236,
+   "w": 410,
+   "h": 161,
+   "hit": [
+    38,
+    262,
+    323,
+    107
+   ],
+   "file": "BakeUI/title/chalk_1",
+   "doodle": "BakeUI/title/chalk_1_doodle"
+  }
+ ]
+}

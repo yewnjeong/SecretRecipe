@@ -78,6 +78,7 @@ namespace BreadPrototype
                 case ScreenMode.Stamp: DrawStampGame(); break;
                 case ScreenMode.Photo: DrawPhotoMode(); break;
                 case ScreenMode.Album: DrawAlbum(); break;
+                case ScreenMode.Title: DrawTitle(scale, padding); break;
             }
             pointerDown = pointerUp = timingPressed = false;
         }
