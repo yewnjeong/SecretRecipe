@@ -1644,7 +1644,7 @@ namespace BreadPrototype
             bool sees = delta.sqrMagnitude < range*range &&
                 Vector3.Dot(watch.Body.forward,delta.normalized) > (sneaking ? .78f : .57f);
             bool hears = moving && delta.sqrMagnitude < (Running ? 9f : 2.9f);
-            bool visible = hiding == 0 && (sees || hears) && !BlockedSight(watch.Body.position,hero.position);
+            bool visible = !trailerUnseen && hiding == 0 && (sees || hears) && !BlockedSight(watch.Body.position,hero.position);
             if (watch.Angry)
             {
                 // An angry guard knows where the thief is unless they hide; hiding long enough shakes them off.

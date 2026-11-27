@@ -500,5 +500,315 @@
       "assets/player/cropped/dreamy_07.png"
     ],
     "fps": 8
+  },
+  "bake_recipe_notebook": {
+    "label": "굽기 · 레시피 노트",
+    "file": "assets/bake/recipe_notebook.png",
+    "source": "BakeUI/recipe_notebook.png",
+    "x": 310,
+    "y": 36,
+    "w": 709,
+    "h": 647,
+    "textErased": false
+  },
+  "bake_recipe_tab_on": {
+    "label": "굽기 · 탭 (지금)",
+    "file": "assets/bake/recipe_tab_on.png",
+    "source": "BakeUI/recipe_tab_on.png",
+    "x": 893,
+    "y": 120,
+    "w": 126,
+    "h": 71,
+    "textErased": false
+  },
+  "bake_recipe_tab_off": {
+    "label": "굽기 · 탭",
+    "file": "assets/bake/recipe_tab_off.png",
+    "source": "BakeUI/recipe_tab_off.png",
+    "x": 893,
+    "y": 470,
+    "w": 126,
+    "h": 71,
+    "textErased": false
+  },
+  "bake_line": {
+    "label": "굽기 · 구분선",
+    "file": "assets/bake/line.png",
+    "source": "BakeUI/line.png",
+    "x": 605,
+    "y": 221,
+    "w": 1,
+    "h": 331,
+    "textErased": false
+  },
+  "bake_card_normal": {
+    "label": "굽기 · 재료 칸",
+    "file": "assets/bake/card_normal.png",
+    "source": "BakeUI/card_normal.png",
+    "x": 496,
+    "y": 467,
+    "w": 104,
+    "h": 69,
+    "textErased": false
+  },
+  "bake_icon_flour": {
+    "label": "굽기 · 재료 밀가루",
+    "file": "assets/bake/icon_flour.png",
+    "source": "BakeUI/icon_flour.png",
+    "x": 410,
+    "y": 257,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_water": {
+    "label": "굽기 · 재료 물",
+    "file": "assets/bake/icon_water.png",
+    "source": "BakeUI/icon_water.png",
+    "x": 519,
+    "y": 257,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_yeast": {
+    "label": "굽기 · 재료 이스트",
+    "file": "assets/bake/icon_yeast.png",
+    "source": "BakeUI/icon_yeast.png",
+    "x": 410,
+    "y": 329,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_butter": {
+    "label": "굽기 · 재료 버터",
+    "file": "assets/bake/icon_butter.png",
+    "source": "BakeUI/icon_butter.png",
+    "x": 519,
+    "y": 329,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_cream": {
+    "label": "굽기 · 재료 딸기 크림",
+    "file": "assets/bake/icon_cream.png",
+    "source": "BakeUI/icon_cream.png",
+    "x": 410,
+    "y": 401,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_salt": {
+    "label": "굽기 · 재료 소금",
+    "file": "assets/bake/icon_salt.png",
+    "source": "BakeUI/icon_salt.png",
+    "x": 519,
+    "y": 401,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_sugar": {
+    "label": "굽기 · 재료 설탕",
+    "file": "assets/bake/icon_sugar.png",
+    "source": "BakeUI/icon_sugar.png",
+    "x": 410,
+    "y": 473,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_icon_oil": {
+    "label": "굽기 · 재료 기름",
+    "file": "assets/bake/icon_oil.png",
+    "source": "BakeUI/icon_oil.png",
+    "x": 519,
+    "y": 473,
+    "w": 60,
+    "h": 42,
+    "textErased": false
+  },
+  "bake_bowl_base": {
+    "label": "굽기 · 그릇",
+    "file": "assets/bake/bowl_base.png",
+    "source": "BakeUI/bowl_base.png",
+    "x": 684,
+    "y": 277,
+    "w": 130,
+    "h": 130,
+    "textErased": false
+  },
+  "bake_btn": {
+    "label": "굽기 · 버튼",
+    "file": "assets/bake/btn.png",
+    "source": "BakeUI/btn.png",
+    "x": 387,
+    "y": 517,
+    "w": 488,
+    "h": 33,
+    "textErased": false
+  },
+  "bake_tab_todo": {
+    "label": "굽기 · 기술 칸",
+    "file": "assets/bake/tab_todo.png",
+    "source": "BakeUI/tab_todo.png",
+    "x": 701,
+    "y": 475,
+    "w": 175,
+    "h": 15,
+    "textErased": false
+  },
+  "bake_knead_track": {
+    "label": "굽기 · 반죽 막대",
+    "file": "assets/bake/knead_track.png",
+    "source": "BakeUI/knead_track.png",
+    "x": 418,
+    "y": 269,
+    "w": 426,
+    "h": 14,
+    "textErased": false
+  },
+  "bake_knead_zone": {
+    "label": "굽기 · 초록 구간",
+    "file": "assets/bake/knead_zone.png",
+    "source": "BakeUI/knead_zone.png",
+    "x": 545,
+    "y": 267,
+    "w": 85,
+    "h": 19,
+    "textErased": false
+  },
+  "bake_knead_needle": {
+    "label": "굽기 · 바늘",
+    "file": "assets/bake/knead_needle.png",
+    "source": "BakeUI/knead_needle.png",
+    "x": 628,
+    "y": 264,
+    "w": 5,
+    "h": 26,
+    "textErased": false
+  },
+  "bake_knead_bowl": {
+    "label": "굽기 · 반죽 그릇",
+    "file": "assets/bake/knead_bowl.png",
+    "source": "BakeUI/knead_bowl.png",
+    "x": 543,
+    "y": 300,
+    "w": 174,
+    "h": 174,
+    "textErased": false
+  },
+  "bake_knead_dough_0": {
+    "label": "굽기 · 반죽",
+    "file": "assets/bake/knead_dough_0.png",
+    "source": "BakeUI/knead_dough_0.png",
+    "x": 563,
+    "y": 317,
+    "w": 136,
+    "h": 114,
+    "textErased": false
+  },
+  "bake_shape_0": {
+    "label": "굽기 · 성형 틀",
+    "file": "assets/bake/shape_0.png",
+    "source": "BakeUI/shape_0.png",
+    "x": 442,
+    "y": 276,
+    "w": 372,
+    "h": 225,
+    "textErased": false
+  },
+  "bake_proof": {
+    "label": "굽기 · 발효 덮개",
+    "file": "assets/bake/proof.png",
+    "source": "BakeUI/proof.png",
+    "x": 514,
+    "y": 258,
+    "w": 234,
+    "h": 205,
+    "textErased": false
+  },
+  "bake_tech_3": {
+    "label": "굽기 · 버터 접기",
+    "file": "assets/bake/tech_3.png",
+    "source": "BakeUI/tech_3.png",
+    "x": 504,
+    "y": 278,
+    "w": 254,
+    "h": 185,
+    "textErased": false
+  },
+  "bake_tech_5": {
+    "label": "굽기 · 필링",
+    "file": "assets/bake/tech_5.png",
+    "source": "BakeUI/tech_5.png",
+    "x": 507,
+    "y": 266,
+    "w": 253,
+    "h": 205,
+    "textErased": false
+  },
+  "bake_tech_2": {
+    "label": "굽기 · 바삭 굽기 빵",
+    "file": "assets/bake/tech_2.png",
+    "source": "BakeUI/tech_2.png",
+    "x": 549,
+    "y": 301,
+    "w": 195,
+    "h": 175,
+    "textErased": false
+  },
+  "bake_sprayer": {
+    "label": "굽기 · 분무기",
+    "file": "assets/bake/sprayer.png",
+    "source": "BakeUI/sprayer.png",
+    "x": 465,
+    "y": 305,
+    "w": 126,
+    "h": 80,
+    "textErased": false
+  },
+  "bake_oven_body": {
+    "label": "굽기 · 오븐",
+    "file": "assets/bake/oven_body.png",
+    "source": "BakeUI/oven_body.png",
+    "x": 483,
+    "y": 292,
+    "w": 299,
+    "h": 167,
+    "textErased": false
+  },
+  "bake_dial_face": {
+    "label": "굽기 · 다이얼",
+    "file": "assets/bake/dial_face.png",
+    "source": "BakeUI/dial_face.png",
+    "x": 541,
+    "y": 278,
+    "w": 181,
+    "h": 181,
+    "textErased": false
+  },
+  "bake_dial_needle": {
+    "label": "굽기 · 다이얼 바늘",
+    "file": "assets/bake/dial_needle.png",
+    "source": "BakeUI/dial_needle.png",
+    "x": 541,
+    "y": 278,
+    "w": 181,
+    "h": 181,
+    "textErased": false
+  },
+  "bake_result_0": {
+    "label": "굽기 · 완성 빵",
+    "file": "assets/bake/result_0.png",
+    "source": "BakeUI/result_0.png",
+    "x": 506,
+    "y": 270,
+    "w": 249,
+    "h": 191,
+    "textErased": false
   }
 }

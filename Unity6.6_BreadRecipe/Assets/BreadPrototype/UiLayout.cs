@@ -13,17 +13,29 @@ namespace BreadPrototype
         [Serializable] private class Layout { public Space[] spaces; }
         [Serializable] private class Space { public Screen[] screens; }
         [Serializable] private class Screen { public string key; public Layer[] layers; }
-        [Serializable] private class Layer { public string id; public float x, y, w, h; }
+
+        // One editor layer. Text layers also carry their wording and lettering.
+        [Serializable]
+        public class Layer
+        {
+            public string id, type, text, font, color, align, valign;
+            public float x, y, w, h, size, opacity = 1;
+            public bool hidden;
+            public Rect Rect => new(x, y, w, h);
+        }
 
         private static Layout layout;
         private static DateTime loadedStamp;
         private static float nextCheck;
 
         // The layer's rectangle, or fallback when the layout or the layer is missing.
-        public static Rect Rect(string screen, string layer, Rect fallback)
+        public static Rect Rect(string screen, string layer, Rect fallback) => Find(screen, layer)?.Rect ?? fallback;
+
+        // The whole layer, or null when the layout or the layer is missing.
+        public static Layer Find(string screen, string layer)
         {
             Refresh();
-            if (layout?.spaces == null) return fallback;
+            if (layout?.spaces == null) return null;
             foreach (Space space in layout.spaces)
             {
                 if (space?.screens == null) continue;
@@ -31,10 +43,10 @@ namespace BreadPrototype
                 {
                     if (s?.key != screen || s.layers == null) continue;
                     foreach (Layer l in s.layers)
-                        if (l != null && l.id == layer) return new Rect(l.x, l.y, l.w, l.h);
+                        if (l != null && l.id == layer) return l;
                 }
             }
-            return fallback;
+            return null;
         }
 
         private static void Refresh()

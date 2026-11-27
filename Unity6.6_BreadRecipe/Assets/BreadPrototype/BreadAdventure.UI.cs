@@ -48,15 +48,29 @@ namespace BreadPrototype
             return style;
         }
 
+        public enum TrailerHudMode { Shown, DialogueOnly, Hidden }
+        // Set by TrailerDirector while recording the trailer; the game itself never changes it.
+        public static TrailerHudMode TrailerHud = TrailerHudMode.Shown;
+        internal Transform Hero => hero;
+        internal Camera View => view;
+        internal void TrailerCutaway(Vector3 cameraPosition, bool cutaway) => UpdateCameraWalls(cameraPosition, cutaway);
+
         private void OnGUI()
         {
             if (hero == null || Event.current.type != EventType.Repaint) return;
+            if (TrailerHud == TrailerHudMode.Hidden) return;
             if (titleStyle == null) SetupUI();
             float scale = Mathf.Min(Screen.width / CanvasWidth, Screen.height / CanvasHeight);
             Vector2 padding = new((Screen.width - CanvasWidth * scale) * .5f, (Screen.height - CanvasHeight * scale) * .5f);
             Vector2 screenPointer = Mouse.current?.position.ReadValue() ?? Vector2.negativeInfinity;
             pointer = (new Vector2(screenPointer.x, Screen.height - screenPointer.y) - padding) / scale;
             GUI.matrix = Matrix4x4.TRS(padding, Quaternion.identity, new Vector3(scale, scale, 1));
+            if (TrailerHud == TrailerHudMode.DialogueOnly)
+            {
+                if (mode == ScreenMode.Dialogue) DrawDialogue();
+                pointerDown = pointerUp = timingPressed = false;
+                return;
+            }
             switch (mode)
             {
                 case ScreenMode.Explore: DrawExplore(scale, padding); break;

@@ -135,6 +135,8 @@ namespace BreadPrototype
             Font bold = Resources.Load<Font>("Fonts/Gaegu-Bold"), regular = Resources.Load<Font>("Fonts/Gaegu-Regular");
             if (bold == null) bold = koreanFont;
             if (regular == null) regular = bold;
+            bakeBold = bold;
+            bakeRegular = regular;
             bakeTitle = BakeStyle(bold, 35, TextAnchor.MiddleLeft);
             bakeSection = BakeStyle(bold, 32, TextAnchor.MiddleLeft);
             bakeHeading = BakeStyle(bold, 32, TextAnchor.UpperLeft);
@@ -178,8 +180,6 @@ namespace BreadPrototype
         private static Rect P(float x, float y, float w, float h) => new(BakeOrigin.x + x, BakeOrigin.y + y, w, h);
         private static Rect P(Rect r) => P(r.x, r.y, r.width, r.height);
         private static Vector2 P(float x, float y) => new(BakeOrigin.x + x, BakeOrigin.y + y);
-
-        private void BakeLabel(float x, float y, float w, float h, string text, GUIStyle style) => GUI.Label(P(x, y, w, h), text, style);
 
         private void Art(string name, Rect rect)
         {
@@ -227,25 +227,13 @@ namespace BreadPrototype
             GUI.color = previous;
         }
 
-        private bool BakeButton(Rect rect, string caption, GUIStyle style = null)
+        // The step's bottom button (layer "button"), also pressed with Space.
+        private bool TimingButton(string caption)
         {
-            bool hovered = GUI.enabled && rect.Contains(pointer);
-            Color previous = GUI.color;
-            GUI.color = !GUI.enabled ? new Color(1, 1, 1, .45f) : hovered ? new Color(1, .96f, .9f) : Color.white;
-            SlicedArt("btn", rect, 16);
-            GUI.color = previous;
-            GUI.Label(new Rect(rect.x, rect.y + 2, rect.width, rect.height - 2), caption, style ?? bakeButton);
-            return Clicked(rect, hovered);
-        }
-
-        private bool TimingButton(Rect rect, string caption)
-        {
-            if (timingPressed)
-            {
-                timingPressed = false;
-                return true;
-            }
-            return BakeButton(rect, caption);
+            bool clicked = BButton("button", new Rect(31, 602, 738, 50), caption, true);
+            if (!timingPressed) return clicked;
+            timingPressed = false;
+            return true;
         }
 
         // Spiral notebook from the UI editor's "굽기 (레시피 노트)" screen, with the steps as side tabs.
@@ -259,27 +247,36 @@ namespace BreadPrototype
             if (bakeTitle == null) SetupBakeStyles();
             Recipe recipe = Recipes[bakeRecipe];
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("recipe_notebook", RecipeNotebook);
-            GUI.Label(new Rect(398, 106, 430, 52), Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle);
+            // The notebook, title and tabs come from the editor screen "굽기 · 공통 틀" (canvas coordinates).
+            Rect notebook = UiLayout.Rect(BakeFrame, "notebook", RecipeNotebook);
+            Art("recipe_notebook", notebook);
+            if (UiLayout.Find(BakeFrame, "title") is UiLayout.Layer title) LayerLabel(title.Rect, Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle, title, 1);
+            else GUI.Label(new Rect(398, 106, 430, 52), Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle);
             // The current step's tab is white, the others yellow.
             for (int i = 0; i < StepNames.Length; i++)
             {
                 bool current = i == (int)step;
-                Rect tab = new(893, 120 + i * 70, 126, 71);
+                Rect tab = UiLayout.Rect(BakeFrame, "tab_" + i, new Rect(893, 120 + i * 70, 126, 71));
                 Art(current ? "recipe_tab_on" : "recipe_tab_off", tab);
-                GUI.Label(new Rect(tab.x + 8, tab.y + 3, 104, 64), StepNames[i], current ? bakeTabActive : bakeTab);
+                Rect words = UiLayout.Rect(BakeFrame, "tab_text_" + i, new Rect(tab.x + 8, tab.y + 3, 104, 64));
+                GUI.Label(words, StepNames[i], current ? bakeTabActive : bakeTab);
             }
-            Rect close = new(840, 78, 48, 46);
+            // The close button is painted on the notebook, so it moves and scales with it.
+            float kx = notebook.width / RecipeNotebook.width, ky = notebook.height / RecipeNotebook.height;
+            Rect close = new(notebook.x + (840 - RecipeNotebook.x) * kx, notebook.y + (78 - RecipeNotebook.y) * ky, 48 * kx, 46 * ky);
             if (Clicked(close, close.Contains(pointer)))
             {
                 CloseOverlay();
                 return;
             }
 
+            bakeScreen = BakeScreen(recipe);
             float scale = Mathf.Min(NotebookPage.width / BakeContent.width, NotebookPage.height / BakeContent.height);
             Vector2 from = P(BakeContent.x, BakeContent.y);
             Vector2 to = new(NotebookPage.center.x - BakeContent.width * scale / 2, NotebookPage.center.y - BakeContent.height * scale / 2);
             Vector2 offset = to - from * scale;
+            bakeOffset = offset;
+            bakeScale = scale;
             Matrix4x4 screen = GUI.matrix;
             Vector2 canvasPointer = pointer;
             // Draw the step in its own coordinates; the pointer is mapped the same way so clicks and drags line up.
@@ -304,33 +301,153 @@ namespace BreadPrototype
             }
         }
 
-        private void StageHeader(string heading, string counter)
+        // ---------- UI editor hookup ----------
+        // Every step is laid out in the UI layout editor: "굽기 1 · 재료 고르기" ... "굽기 6 · 실패작", drawn over
+        // "굽기 · 공통 틀" (UI_Editor/tools/make_bake_screens.py made them). Layers live on the 1280x720 canvas while a
+        // step is drawn in panel coordinates scaled into the notebook, so B() carries a layer back through that scale.
+        // Missing layers fall back to the panel rects below.
+        private const string BakeFrame = "bake_frame";
+        private string bakeScreen;
+        private Vector2 bakeOffset;
+        private float bakeScale = 1;
+        [System.NonSerialized] private Font bakeBold, bakeRegular;
+
+        private int CurrentTechniqueGame => System.Array.Find(TechniqueOrder, t => (pendingTechniqueGames & t) != 0);
+
+        private string BakeScreen(Recipe recipe) => step switch
         {
-            BakeLabel(46, 149, 520, 40, heading, bakeHeading);
-            BakeLabel(585, 156, 164, 25, $"남은 기회 {2 - stageMisses}", bakeRight);
-            if (!string.IsNullOrEmpty(counter)) BakeLabel(226, 189, 346, 28, counter, bakeCounter);
+            Step.Ingredients => recipe.Techniques == 0 ? "bake_ingredients" : bakeRecipe == 7 ? "bake_ingredients_star" : "bake_ingredients_tech",
+            Step.Knead => "bake_knead",
+            Step.Shape => "bake_shape",
+            Step.Technique => CurrentTechniqueGame switch { Fermentation => "bake_ferment", ButterFold => "bake_butter", SweetFilling => "bake_filling", _ => "bake_crisp" },
+            Step.Oven => "bake_oven",
+            _ => result < 0 ? "bake_result_fail" : "bake_result"
+        };
+
+        private UiLayout.Layer BakeLayer(string id) => UiLayout.Find(bakeScreen, id);
+        private bool BakeHidden(string id) => BakeLayer(id)?.hidden == true;
+
+        // The layer's rect in panel coordinates, or fallback.
+        private Rect B(string id, Rect fallback)
+        {
+            UiLayout.Layer layer = BakeLayer(id);
+            if (layer == null) return fallback;
+            Vector2 corner = (new Vector2(layer.x, layer.y) - bakeOffset) / bakeScale - BakeOrigin;
+            return new Rect(corner, new Vector2(layer.w, layer.h) / bakeScale);
+        }
+
+        // Moves and scales r (panel coordinates) the way the layer was moved from where it started.
+        // Used for art that changes per bread (only the first bread is on the layer) and for the drag paths drawn on it.
+        private Rect Follow(string id, Rect start, Rect r)
+        {
+            Rect now = B(id, start);
+            float kx = now.width / start.width, ky = now.height / start.height;
+            return new Rect(now.x + (r.x - start.x) * kx, now.y + (r.y - start.y) * ky, r.width * kx, r.height * ky);
+        }
+
+        // Same for a point in drawing coordinates (panel + BakeOrigin).
+        private Vector2 Follow(string id, Rect start, Vector2 point)
+        {
+            Rect now = B(id, start);
+            Vector2 p = point - BakeOrigin;
+            return new Vector2(now.x + (p.x - start.x) * now.width / start.width, now.y + (p.y - start.y) * now.height / start.height) + BakeOrigin;
+        }
+
+        private void BArt(string id, string art, Rect fallback)
+        {
+            if (BakeHidden(id)) return;
+            WithOpacity(BakeLayer(id), () => Art(art, P(B(id, fallback))));
+        }
+
+        // A text layer: place, size, font, colour and alignment from the editor. The words are the game's
+        // (names, counters, messages) unless editorWords, for fixed captions the editor may reword.
+        private void BText(string id, Rect fallback, GUIStyle style, string text, bool editorWords = false)
+        {
+            UiLayout.Layer layer = BakeLayer(id);
+            if (layer == null || layer.type != "text") { GUI.Label(P(fallback), text, style); return; }
+            if (layer.hidden) return;
+            Rect r = B(id, fallback);
+            LayerLabel(P(r), editorWords && !string.IsNullOrEmpty(layer.text) ? layer.text : text, style, layer, bakeScale);
+        }
+
+        // Draws with the layer's lettering; size is divided by scale when drawn inside the scaled step.
+        private void LayerLabel(Rect rect, string text, GUIStyle style, UiLayout.Layer layer, float scale)
+        {
+            if (layer.hidden) return;
+            int size = style.fontSize;
+            Font font = style.font;
+            TextAnchor anchor = style.alignment;
+            Color ink = style.normal.textColor;
+            if (layer.size > 0) style.fontSize = Mathf.Max(1, Mathf.RoundToInt(layer.size / scale));
+            if (layer.font == "bold" && bakeBold != null) style.font = bakeBold;
+            else if (layer.font == "regular" && bakeRegular != null) style.font = bakeRegular;
+            int column = layer.align == "left" ? 0 : layer.align == "right" ? 2 : 1;
+            int row = layer.valign == "top" ? 0 : layer.valign == "bottom" ? 2 : 1;
+            style.alignment = (TextAnchor)(row * 3 + column);
+            if (!string.IsNullOrEmpty(layer.color) && ColorUtility.TryParseHtmlString(layer.color, out Color color))
+                style.normal.textColor = color;
+            WithOpacity(layer, () => GUI.Label(rect, text, style));
+            style.fontSize = size;
+            style.font = font;
+            style.alignment = anchor;
+            style.normal.textColor = ink;
+        }
+
+        private static void WithOpacity(UiLayout.Layer layer, System.Action draw)
+        {
+            Color previous = GUI.color;
+            if (layer != null) GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * layer.opacity);
+            draw();
+            GUI.color = previous;
+        }
+
+        // A sliced button; its caption is the layer id + "_text".
+        private bool BButton(string id, Rect fallback, string caption, bool editorWords, GUIStyle style = null)
+        {
+            Rect rect = P(B(id, fallback));
+            bool hovered = GUI.enabled && rect.Contains(pointer);
+            if (!BakeHidden(id))
+            {
+                Color previous = GUI.color;
+                GUI.color = !GUI.enabled ? new Color(1, 1, 1, .45f) : hovered ? new Color(1, .96f, .9f) : Color.white;
+                SlicedArt("btn", rect, 16);
+                GUI.color = previous;
+            }
+            BText(id + "_text", new Rect(fallback.x, fallback.y + 2, fallback.width, fallback.height - 2), style ?? bakeButton, caption, editorWords);
+            return Clicked(rect, hovered);
+        }
+
+        private void StageHeader(string heading, string counter, bool editorHeading = false)
+        {
+            BText("heading", new Rect(46, 149, 520, 40), bakeHeading, heading, editorHeading);
+            BText("chances", new Rect(585, 156, 164, 25), bakeRight, $"남은 기회 {2 - stageMisses}");
+            if (!string.IsNullOrEmpty(counter)) BText("counter", new Rect(226, 189, 346, 28), bakeCounter, counter);
         }
 
         // Screens with a bottom button keep the hint above it; drag-only screens put it where the button would be.
-        private void StageHint(string hint, bool aboveButton = true) => GUI.Label(aboveButton ? P(54, 544, 689, 56) : P(33, 602, 736, 56), string.IsNullOrEmpty(feedback) ? hint : feedback, bakeHint);
+        // A failure or progress message (feedback) takes the hint's place.
+        private void StageHint(string hint, bool aboveButton = true, bool editorWords = false) =>
+            BText("hint", aboveButton ? new Rect(54, 544, 689, 56) : new Rect(33, 602, 736, 56), bakeHint,
+                string.IsNullOrEmpty(feedback) ? hint : feedback, editorWords && string.IsNullOrEmpty(feedback));
 
         private void DrawIngredients(Recipe recipe)
         {
             bool choosesTechniques = recipe.Techniques != 0;
-            BakeLabel(34, 151, 310, 40, "재료 고르기", bakeSection);
-            BakeLabel(385, 151, 369, 40, "담은 재료", bakeSection);
-            Fill(P(360, 154, 2, 500), BakeLine);
+            BText("section_left", new Rect(34, 151, 310, 40), bakeSection, "재료 고르기", true);
+            BText("section_right", new Rect(385, 151, 369, 40), bakeSection, "담은 재료", true);
+            if (!BakeHidden("divider")) Fill(P(B("divider", new Rect(360, 154, 2, 500))), BakeLine);
             // The Figma layout has no hint or technique picker; creative recipes need both, so they squeeze the bowl.
-            if (choosesTechniques) BakeLabel(385, 190, 385, 50, recipe.Hint, bakeSmall);
+            if (choosesTechniques) BText("recipe_hint", new Rect(385, 190, 385, 50), bakeSmall, recipe.Hint);
             for (int i = 0; i < Ingredients.Length; i++)
             {
                 Vector2 corner = new(34 + i % 2 * 164, 202 + i / 2 * 109);
-                Rect card = P(corner.x, corner.y, 153, 101);
+                Rect art = P(B("card_" + i, new Rect(corner.x - 2, corner.y - 2, 157, 105)));
+                Rect card = new(art.x + 2, art.y + 2, art.width - 4, art.height - 4);
                 bool selected = (ingredientMask & (1 << i)) != 0;
                 bool hot = card.Contains(pointer) || dragIngredient == i;
-                Art(selected ? "card_selected" : hot ? "card_hover" : "card_normal", P(corner.x - 2, corner.y - 2, 157, 105));
-                Art("icon_" + IngredientArt[i], P(corner.x + 32, corner.y + 7, 90, 63));
-                BakeLabel(corner.x, corner.y + 71, 153, 25, Ingredients[i], bakeCard);
+                if (!BakeHidden("card_" + i)) Art(selected ? "card_selected" : hot ? "card_hover" : "card_normal", art);
+                BArt("icon_" + i, "icon_" + IngredientArt[i], new Rect(corner.x + 32, corner.y + 7, 90, 63));
+                BText("label_" + i, new Rect(corner.x, corner.y + 71, 153, 25), bakeCard, Ingredients[i]);
                 if (pointerDown && card.Contains(pointer))
                 {
                     if (selected) ingredientMask &= ~(1 << i);
@@ -339,8 +456,8 @@ namespace BreadPrototype
                 }
             }
 
-            Rect bowl = choosesTechniques ? P(479, 240, 196, 196) : P(394, 191, 355, 355);
-            DrawBowl(bowl, ingredientMask);
+            Rect bowl = P(B("bowl", choosesTechniques ? new Rect(479, 240, 196, 196) : new Rect(394, 191, 355, 355)));
+            if (!BakeHidden("bowl")) DrawBowl(bowl, ingredientMask);
             if (dragIngredient >= 0 && bowl.Contains(pointer)) Circle(bowl.center, bowl.width * .47f, new Color(.73f, .85f, .62f, .35f));
             if (dragIngredient >= 0 && pointerUp)
             {
@@ -350,9 +467,9 @@ namespace BreadPrototype
             }
 
             if (choosesTechniques) DrawTechniqueChoices();
-            BakeLabel(382, 640, 387, 26, feedback, bakeNote);
+            BText("feedback", new Rect(382, 640, 387, 26), bakeNote, feedback);
             GUI.enabled = ingredientMask != 0;
-            bool start = BakeButton(P(382, 572, 387, 66), "반죽 시작", bakeStart);
+            bool start = BButton("button", new Rect(382, 572, 387, 66), "반죽 시작", true, bakeStart);
             GUI.enabled = true;
             if (start)
             {
@@ -375,29 +492,34 @@ namespace BreadPrototype
             }
         }
 
-        private bool BakeChip(Rect rect, string caption, bool on, bool enabled)
+        // A technique chip; its caption is the layer id + "_text".
+        private bool BakeChip(string id, Rect fallback, string caption, bool on)
         {
-            bool hovered = enabled && rect.Contains(pointer);
-            Color previous = GUI.color;
-            GUI.color = !enabled ? new Color(1, 1, 1, .45f) : hovered ? new Color(1, .96f, .9f) : Color.white;
-            SlicedArt(on ? "tab_done" : "tab_todo", rect, 11);
-            GUI.color = previous;
-            GUI.Label(rect, caption, bakeNote);
-            return enabled && Clicked(rect, hovered);
+            Rect rect = P(B(id, fallback));
+            bool hovered = rect.Contains(pointer);
+            if (!BakeHidden(id))
+            {
+                Color previous = GUI.color;
+                GUI.color = hovered ? new Color(1, .96f, .9f) : Color.white;
+                SlicedArt(on ? "tab_done" : "tab_todo", rect, 11);
+                GUI.color = previous;
+            }
+            BText(id + "_text", fallback, bakeNote, caption);
+            return Clicked(rect, hovered);
         }
 
         private void DrawTechniqueChoices()
         {
             if (bakeRecipe == 7)
             {
-                BakeLabel(385, 440, 385, 24, "제조법을 눌러 역할에 맞는 기술을 지정하세요.", bakeSmall);
+                BText("tech_title", new Rect(385, 440, 385, 24), bakeSmall, "제조법을 눌러 역할에 맞는 기술을 지정하세요.", true);
                 for (int i = 0; i < Roles.Length; i++)
                 {
                     int row = (i + 2) % Roles.Length;
                     float y = 466 + i * 24;
-                    BakeLabel(385, y, 120, 22, Roles[row], bakeSmall);
+                    BText("role_" + i, new Rect(385, y, 120, 22), bakeSmall, Roles[row]);
                     string choice = roleChoices[row] < 0 ? "기술 고르기" : Techniques[roleChoices[row]];
-                    if (BakeChip(P(505, y, 265, 22), choice, roleChoices[row] >= 0, true))
+                    if (BakeChip("chip_" + i, new Rect(505, y, 265, 22), choice, roleChoices[row] >= 0))
                         roleChoices[row] = roleChoices[row] == 3 ? -1 : roleChoices[row] + 1;
                 }
                 techniqueMask = 0;
@@ -405,11 +527,11 @@ namespace BreadPrototype
                     if (roleChoices[i] == i) techniqueMask |= 1 << i;
                 return;
             }
-            BakeLabel(385, 442, 385, 24, "도감 기술 · 힌트에 맞는 기술을 골라요", bakeSmall);
+            BText("tech_title", new Rect(385, 442, 385, 24), bakeSmall, "도감 기술 · 힌트에 맞는 기술을 골라요", true);
             for (int i = 0; i < Techniques.Length; i++)
             {
                 int bit = 1 << i;
-                if (BakeChip(P(412 + i % 2 * 170, 474 + i / 2 * 38, 160, 30), Techniques[i], (techniqueMask & bit) != 0, true))
+                if (BakeChip("chip_" + i, new Rect(412 + i % 2 * 170, 474 + i / 2 * 38, 160, 30), Techniques[i], (techniqueMask & bit) != 0))
                     techniqueMask ^= bit;
             }
         }
@@ -421,18 +543,21 @@ namespace BreadPrototype
             float phase = Mathf.PingPong((Now - stageTime) * speed, 1);
             float target = .23f + (kneads * 5 + bakeRecipe) % 7 * .085f;
             float tolerance = .109f - bakeRecipe * .0015f - kneads * .0062f;
-            StageHeader("반죽하기", $"성공 {kneads} / {required}");
-            Art("knead_track", P(77, 227, 644, 21));
-            Art("knead_zone", P(77 + 644 * (target - tolerance), 224, 644 * 2 * tolerance, 28));
-            Art("knead_needle", P(77 + 644 * phase - 4, 219, 8, 40));
-            Art("knead_bowl", P(267, 274, 263, 263));
+            StageHeader("반죽하기", $"성공 {kneads} / {required}", true);
+            // The green zone and the needle slide along the track; their own layers only set height and width.
+            Rect track = B("track", new Rect(77, 227, 644, 21));
+            Rect zone = B("zone", new Rect(270, 224, 129, 28)), needle = B("needle", new Rect(395, 219, 8, 40));
+            if (!BakeHidden("track")) Art("knead_track", P(track));
+            if (!BakeHidden("zone")) Art("knead_zone", P(track.x + track.width * (target - tolerance), zone.y, track.width * 2 * tolerance, zone.height));
+            if (!BakeHidden("needle")) Art("knead_needle", P(track.x + track.width * phase - needle.width / 2, needle.y, needle.width, needle.height));
+            BArt("bowl", "knead_bowl", new Rect(267, 274, 263, 263));
             // The dough squashes briefly after each good knead.
             float squash = Mathf.Exp(-(Now - kneadPulse) * 7);
-            Rect dough = P(KneadDough[bakeRecipe]);
+            Rect dough = P(Follow("dough", KneadDough[0], KneadDough[bakeRecipe]));
             float width = dough.width * (1 + .08f * squash), height = dough.height * (1 - .07f * squash);
-            Art("knead_dough_" + bakeRecipe, new Rect(dough.center.x - width / 2, dough.yMax - height, width, height));
-            StageHint("바늘이 초록 구간에 들어오면 Space를 눌러요.");
-            if (!TimingButton(P(31, 602, 738, 50), "반죽하기 [Space]")) return;
+            if (!BakeHidden("dough")) Art("knead_dough_" + bakeRecipe, new Rect(dough.center.x - width / 2, dough.yMax - height, width, height));
+            StageHint("바늘이 초록 구간에 들어오면 Space를 눌러요.", true, true);
+            if (!TimingButton("반죽하기 [Space]")) return;
             if (Mathf.Abs(phase - target) > tolerance) { FailBakeStage("반죽 타이밍을 놓쳤어요."); return; }
             feedback = "좋아요!";
             kneadPulse = Now;
@@ -449,7 +574,7 @@ namespace BreadPrototype
             Vector2 start = path[0], end = path[segments];
             StageHeader(garnish ? "별 장식 빚기" : recipe.Shape,
                 shapeStart.HasValue ? $"성형 {Mathf.RoundToInt(shapeCheckpoint * 100f / segments)}%" : "");
-            Art(garnish ? "shape_7b" : "shape_" + bakeRecipe, P(garnish ? StarArt : ShapeArt[bakeRecipe]));
+            if (!BakeHidden("art")) Art(garnish ? "shape_7b" : "shape_" + bakeRecipe, P(Follow("art", ShapeArt[0], garnish ? StarArt : ShapeArt[bakeRecipe])));
             Vector2 mouse = pointer;
             if (pointerDown && Vector2.Distance(mouse, start) <= 26)
             {
@@ -522,7 +647,10 @@ namespace BreadPrototype
                 Resample(LoafOutline()), Points(BaguettePath), Points(CampagnePath), Points(CrescentPath),
                 Points(ZigzagPath), Points(CakePath), Points(SpiralPath), Resample(PetalOutline()), Points(StarPath)
             };
-            return shapePaths[garnish ? 8 : bakeRecipe];
+            // The guide moves with the shaping art layer (laid out on the first bread).
+            Vector2[] raw = shapePaths[garnish ? 8 : bakeRecipe], path = new Vector2[raw.Length];
+            for (int i = 0; i < raw.Length; i++) path[i] = Follow("art", ShapeArt[0], raw[i]);
+            return path;
         }
 
         private static Vector2[] Points(float[] xy)
@@ -630,7 +758,7 @@ namespace BreadPrototype
 
         private void DrawTechniqueGame()
         {
-            int game = System.Array.Find(TechniqueOrder, t => (pendingTechniqueGames & t) != 0);
+            int game = CurrentTechniqueGame;
             string help = game switch
             {
                 Fermentation => "반죽이 표시선까지 부풀면 덮개를 열어요.",
@@ -639,7 +767,7 @@ namespace BreadPrototype
                 _ => "분무기를 누른 채 빵 위를 왼쪽에서 오른쪽으로 천천히 훑어요."
             };
             // Technique bits follow the order of the Techniques names.
-            BakeLabel(46, 149, 520, 40, Techniques[game switch { Fermentation => 0, CrispBake => 1, ButterFold => 2, _ => 3 }], bakeHeading);
+            BText("heading", new Rect(46, 149, 520, 40), bakeHeading, Techniques[game switch { Fermentation => 0, CrispBake => 1, ButterFold => 2, _ => 3 }], true);
             switch (game)
             {
                 case Fermentation: DrawFermentation(); break;
@@ -647,8 +775,12 @@ namespace BreadPrototype
                 case SweetFilling: DrawSweetFilling(); break;
                 default: DrawCrispBake(); break;
             }
-            StageHint(help, game == Fermentation);
+            StageHint(help, game == Fermentation, true);
         }
+
+        // Each technique's art layer ("art") as it starts out; the drag lines drawn on it follow the layer.
+        private static readonly Rect ProofArt = new(223, 211, 353, 310), ButterArt = new(207, 241, 384, 280),
+            FillingArt = new(212, 222, 383, 310), CrispArt = new(276, 276, 294, 265), SprayerRest = new(148, 281, 190, 121);
 
         private void DrawFermentation()
         {
@@ -656,16 +788,17 @@ namespace BreadPrototype
             float rise = (Now - stageTime) * (.2f + bakeRecipe * .01f);
             // The whole cloche grows from its plate; at rise .76 the dough top meets the dashed line.
             float scale = .72f + .37f * Mathf.Min(rise, 1.05f);
-            Art("proof", P(399.5f - 176.5f * scale, bottom - 310 * scale, 353 * scale, 310 * scale));
+            if (!BakeHidden("art"))
+                Art("proof", P(Follow("art", ProofArt, new Rect(399.5f - 176.5f * scale, bottom - 310 * scale, 353 * scale, 310 * scale))));
             float line = bottom - doughTop * (.72f + .37f * .76f);
-            Dashed(new[] { P(231, line), P(567, line) }, 0, 6, 7, 2.6f, BakeGuide);
+            Dashed(new[] { Follow("art", ProofArt, P(231, line)), Follow("art", ProofArt, P(567, line)) }, 0, 6, 7, 2.6f, BakeGuide);
             if (rise > 1.05f)
             {
                 feedback = "너무 부풀어서 꺼졌어요. 다시 발효해요.";
                 stageTime = Now;
                 return;
             }
-            if (!TimingButton(P(31, 602, 738, 50), "덮개 열기 [Space]")) return;
+            if (!TimingButton("덮개 열기 [Space]")) return;
             if (rise >= low && rise <= high)
             {
                 FinishTechnique(Fermentation);
@@ -678,8 +811,8 @@ namespace BreadPrototype
         private void DrawButterFold()
         {
             const float lineY = 381, left = 183, right = 614, lowest = .45f, highest = .88f;
-            Art("tech_3", P(207, 241, 384, 280));
-            Vector2 a = P(left, lineY), b = P(right, lineY), handle = P(171, lineY);
+            BArt("art", "tech_3", ButterArt);
+            Vector2 a = Follow("art", ButterArt, P(left, lineY)), b = Follow("art", ButterArt, P(right, lineY)), handle = Follow("art", ButterArt, P(171, lineY));
             if (pointerDown && Vector2.Distance(pointer, handle) <= 26)
             {
                 shapeStart = pointer;
@@ -701,8 +834,8 @@ namespace BreadPrototype
         {
             const float lineY = 396, left = 161, right = 626;
             const int segments = 12;
-            Art("tech_5", P(212, 222, 383, 310));
-            Vector2 a = P(left, lineY), b = P(right, lineY), handle = P(148, lineY);
+            BArt("art", "tech_5", FillingArt);
+            Vector2 a = Follow("art", FillingArt, P(left, lineY)), b = Follow("art", FillingArt, P(right, lineY)), handle = Follow("art", FillingArt, P(148, lineY));
             if (pointerDown && Vector2.Distance(pointer, handle) <= 26)
             {
                 shapeStart = pointer;
@@ -752,11 +885,11 @@ namespace BreadPrototype
             int art = bakeRecipe is 1 or 7 ? bakeRecipe : 2;
             Rect bread = art switch { 1 => new Rect(192, 336, 403, 120), 7 => new Rect(274, 286, 250, 232), _ => new Rect(276, 276, 294, 265) };
             (float left, float right, float lineY, float startX) = art switch { 1 => (185f, 602f, 396f, 176f), 7 => (237f, 560f, 408f, 228f), _ => (240f, 601f, 408f, 239f) };
-            Art("tech_" + art, P(bread));
-            Vector2 a = P(left, lineY), b = P(right, lineY);
-            // The sprayer sits up-left of where its mist lands.
+            if (!BakeHidden("art")) Art("tech_" + art, P(Follow("art", CrispArt, bread)));
+            Vector2 a = Follow("art", CrispArt, P(left, lineY)), b = Follow("art", CrispArt, P(right, lineY));
+            // The sprayer sits up-left of where its mist lands; its resting place is its own layer.
             Vector2 offset = new(-91, -127);
-            Rect resting = new(P(startX, lineY) + offset, new Vector2(190, 121));
+            Rect resting = P(Follow("sprayer", SprayerRest, new Rect(new Vector2(startX, lineY) + offset, new Vector2(190, 121))));
             if (pointerDown && resting.Contains(pointer))
             {
                 shapeStart = pointer;
@@ -803,25 +936,28 @@ namespace BreadPrototype
             bool star = bakeRecipe == 7 && shapes == 2, flower = bakeRecipe == 7 && shapes == 3;
             StageHeader(star ? "별 장식 굽기" : flower ? "꽃 반죽 굽기" : "오븐 타이밍",
                 (star ? "별 장식 " : flower ? "꽃 반죽 " : "") + $"성공 {ovenHits} / {OvenChecks}");
-            Vector2 center = P(400, 378);
+            // The needle and the green zone turn with the dial layer.
+            Rect dial = P(B("dial", new Rect(263, 241, 274, 274)));
+            Vector2 center = dial.center;
+            float dialScale = dial.width / 274;
             float roundProgress = ovenHits / (OvenChecks - 1f);
             float speed = (.39f + bakeRecipe * .018f + ovenHits * .072f) * Mathf.Lerp(1f, .65f, roundProgress);
             float rotation = (Now - stageTime) * speed;
             float phase = Mathf.Repeat(rotation, 1);
             float target = .28f + (ovenHits * 3 + stageMisses + shapes) % 6 * .085f;
             float tolerance = .083f - bakeRecipe * .0014f - ovenHits * .004f;
-            Art("oven_body", P(176, 262, 452, 253));
-            Art("dial_face", P(263, 241, 274, 274));
+            BArt("oven", "oven_body", new Rect(176, 262, 452, 253));
+            if (!BakeHidden("dial")) Art("dial_face", dial);
             for (float p = target - tolerance; p <= target + tolerance; p += .004f)
-                Circle(center + DialPoint(p) * 104, 9, new Color(.62f, .78f, .55f, .95f));
+                Circle(center + DialPoint(p) * 104 * dialScale, 9 * dialScale, new Color(.62f, .78f, .55f, .95f));
             // The exported needle already leans 19.3 degrees clockwise from twelve o'clock.
             Matrix4x4 original = GUI.matrix;
             Rotate(phase * 360 - 19.3f, center);
-            Art("dial_needle", P(263, 241, 274, 274));
+            if (!BakeHidden("needle")) Art("dial_needle", dial);
             GUI.matrix = original;
-            StageHint("바늘이 초록 구간에 들어오면 Space를 눌러요.");
+            StageHint("바늘이 초록 구간에 들어오면 Space를 눌러요.", true, true);
             if (rotation >= 1.12f) CheckOven(false);
-            else if (TimingButton(P(31, 602, 738, 50), "오븐 확인 [Space]"))
+            else if (TimingButton("오븐 확인 [Space]"))
                 CheckOven(Mathf.Abs(phase - target) <= tolerance);
         }
 
@@ -834,14 +970,14 @@ namespace BreadPrototype
         private void DrawResult()
         {
             string heading = result < 0 ? FailedBreads[-1 - result] : result == bakeRecipe ? "레시피 획득 성공" : Recipes[result].Name + " 완성";
-            BakeLabel(46, 149, 520, 40, heading, bakeHeading);
-            if (result >= 0) Art("result_" + result, P(ResultArt[result]));
-            else
+            BText("heading", new Rect(46, 149, 520, 40), bakeHeading, heading);
+            if (result >= 0) { if (!BakeHidden("art")) Art("result_" + result, P(Follow("art", ResultArt[0], ResultArt[result]))); }
+            else if (!BakeHidden("art"))
             {
                 // Failed bakes reuse the dough art, scorched.
                 Color previous = GUI.color;
                 GUI.color = new Color(.55f, .44f, .4f);
-                Art("knead_dough_" + bakeRecipe, P(297, 300, 205, 173));
+                Art("knead_dough_" + bakeRecipe, P(B("art", new Rect(297, 300, 205, 173))));
                 GUI.color = previous;
             }
             string description = practicing
@@ -852,9 +988,10 @@ namespace BreadPrototype
                 : OnMission ? "몰래 굽기에 성공했어요. 들키지 않게 빠져나가요."
                 : bakeRecipe == 7 ? "바삭한 별을 꽃 반죽 위에 올렸어요. 작업대에서 별꽃빵을 진열해요."
                 : "갓 구운 빵을 의뢰인에게 전해요.";
-            BakeLabel(54, 544, 689, 56, description, bakeHint);
+            BText("hint", new Rect(54, 544, 689, 56), bakeHint, description);
             bool retry = result < 0 || (practicing && result != bakeRecipe);
-            if (BakeButton(P(31, 602, 738, 50), retry ? "다시 만들기" : "탐험으로 돌아가기"))
+            // The editor's caption is used when the button does what its screen shows (retry on the failed bake).
+            if (BButton("button", new Rect(31, 602, 738, 50), retry ? "다시 만들기" : "탐험으로 돌아가기", retry == result < 0))
             {
                 if (retry) { ClearResultModel(); ResetBake(); }
                 else CloseOverlay();

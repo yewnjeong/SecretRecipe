@@ -140,8 +140,8 @@ namespace BreadPrototype
         private bool Infiltration => room is Room.Baguette or Room.Dessert;
         private bool OnMission => !Finished && room == Current.Kitchen && Infiltration && !progress.publicVisit;
         // Shift walks slowly anywhere (and sneaks past guards on a mission); Ctrl runs.
-        private bool Walking => Keyboard.current?.shiftKey.isPressed == true;
-        private bool Running => !Walking && Keyboard.current?.ctrlKey.isPressed == true;
+        private bool Walking => TrailerWalking || Keyboard.current?.shiftKey.isPressed == true;
+        private bool Running => !Walking && (TrailerRunning || Keyboard.current?.ctrlKey.isPressed == true);
         private bool Sneaking => OnMission && Walking;
         // The star garnish and flower dough are baked separately.
         private int OvenChecks => bakeRecipe == 7 ? Recipes[bakeRecipe].OvenChecks / 2 : Recipes[bakeRecipe].OvenChecks;
