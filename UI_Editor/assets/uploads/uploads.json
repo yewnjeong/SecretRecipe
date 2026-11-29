@@ -61,5 +61,446 @@
     "w": 1164,
     "h": 739,
     "file": "assets/uploads/up_625362cdc7.png"
+  },
+  "up_29864b63ce": {
+    "kind": "image",
+    "label": "플랫A 배경",
+    "w": 1672,
+    "h": 941,
+    "file": "assets/uploads/up_29864b63ce.png"
+  },
+  "up_ae6ccda658": {
+    "kind": "image",
+    "label": "플랫A 우체통",
+    "w": 461,
+    "h": 688,
+    "file": "assets/uploads/up_ae6ccda658.png"
+  },
+  "up_7b2844d0cf": {
+    "kind": "image",
+    "label": "플랫A 케이크",
+    "w": 237,
+    "h": 216,
+    "file": "assets/uploads/up_7b2844d0cf.png"
+  },
+  "up_bd5b8a92aa": {
+    "kind": "image",
+    "label": "플랫A 조각 1",
+    "w": 380,
+    "h": 218,
+    "file": "assets/uploads/up_bd5b8a92aa.png"
+  },
+  "up_72efbbf621": {
+    "kind": "image",
+    "label": "플랫A 조각 2",
+    "w": 295,
+    "h": 178,
+    "file": "assets/uploads/up_72efbbf621.png"
+  },
+  "up_b12f3509d4": {
+    "kind": "image",
+    "label": "플랫A 조각 3",
+    "w": 285,
+    "h": 183,
+    "file": "assets/uploads/up_b12f3509d4.png"
+  },
+  "up_0a09c15c98": {
+    "kind": "image",
+    "label": "플랫A 조각 4",
+    "w": 66,
+    "h": 61,
+    "file": "assets/uploads/up_0a09c15c98.png"
+  },
+  "up_2742857bc7": {
+    "kind": "image",
+    "label": "플랫A 조각 5",
+    "w": 46,
+    "h": 42,
+    "file": "assets/uploads/up_2742857bc7.png"
+  },
+  "up_7d25421e8b": {
+    "kind": "image",
+    "label": "플랫A 조각 6",
+    "w": 221,
+    "h": 109,
+    "file": "assets/uploads/up_7d25421e8b.png"
+  },
+  "up_313dbf10d7": {
+    "kind": "image",
+    "label": "플랫A 조각 7",
+    "w": 60,
+    "h": 50,
+    "file": "assets/uploads/up_313dbf10d7.png"
+  },
+  "up_54dd744fd5": {
+    "kind": "image",
+    "label": "플랫A 조각 8",
+    "w": 143,
+    "h": 91,
+    "file": "assets/uploads/up_54dd744fd5.png"
+  },
+  "up_f5ae599857": {
+    "kind": "image",
+    "label": "플랫A 조각 9",
+    "w": 46,
+    "h": 40,
+    "file": "assets/uploads/up_f5ae599857.png"
+  },
+  "up_34b2c66f88": {
+    "kind": "image",
+    "label": "플랫A 로고",
+    "w": 853,
+    "h": 578,
+    "file": "assets/uploads/up_34b2c66f88.png"
+  },
+  "up_f603c29b30": {
+    "kind": "image",
+    "label": "플랫B 배경",
+    "w": 1672,
+    "h": 941,
+    "file": "assets/uploads/up_f603c29b30.png"
+  },
+  "up_4e8c030fda": {
+    "kind": "image",
+    "label": "플랫B 우체통",
+    "w": 478,
+    "h": 768,
+    "file": "assets/uploads/up_4e8c030fda.png"
+  },
+  "up_97a94e0d2a": {
+    "kind": "image",
+    "label": "플랫B 편지 1",
+    "w": 263,
+    "h": 187,
+    "file": "assets/uploads/up_97a94e0d2a.png"
+  },
+  "up_c953b23b68": {
+    "kind": "image",
+    "label": "플랫B 편지 2",
+    "w": 160,
+    "h": 118,
+    "file": "assets/uploads/up_c953b23b68.png"
+  },
+  "up_c2017e1586": {
+    "kind": "image",
+    "label": "플랫B 편지 3",
+    "w": 203,
+    "h": 163,
+    "file": "assets/uploads/up_c2017e1586.png"
+  },
+  "up_dd889a34d1": {
+    "kind": "image",
+    "label": "플랫B 편지 4",
+    "w": 226,
+    "h": 125,
+    "file": "assets/uploads/up_dd889a34d1.png"
+  },
+  "up_4e11d8e3e6": {
+    "kind": "image",
+    "label": "플랫B 편지 5",
+    "w": 233,
+    "h": 95,
+    "file": "assets/uploads/up_4e11d8e3e6.png"
+  },
+  "up_4d4d87a266": {
+    "kind": "image",
+    "label": "플랫B 케이크",
+    "w": 199,
+    "h": 197,
+    "file": "assets/uploads/up_4d4d87a266.png"
+  },
+  "up_341d6c3469": {
+    "kind": "image",
+    "label": "플랫B 크루아상 1",
+    "w": 153,
+    "h": 122,
+    "file": "assets/uploads/up_341d6c3469.png"
+  },
+  "up_e1e64b1ca9": {
+    "kind": "image",
+    "label": "플랫B 크루아상 2",
+    "w": 107,
+    "h": 87,
+    "file": "assets/uploads/up_e1e64b1ca9.png"
+  },
+  "up_dc38772354": {
+    "kind": "image",
+    "label": "플랫B 크루아상 3",
+    "w": 71,
+    "h": 58,
+    "file": "assets/uploads/up_dc38772354.png"
+  },
+  "up_316d774527": {
+    "kind": "image",
+    "label": "플랫B 부스러기 1",
+    "w": 13,
+    "h": 12,
+    "file": "assets/uploads/up_316d774527.png"
+  },
+  "up_23b93db372": {
+    "kind": "image",
+    "label": "플랫B 부스러기 2",
+    "w": 15,
+    "h": 15,
+    "file": "assets/uploads/up_23b93db372.png"
+  },
+  "up_c8fef30bb3": {
+    "kind": "image",
+    "label": "플랫B 부스러기 3",
+    "w": 16,
+    "h": 17,
+    "file": "assets/uploads/up_c8fef30bb3.png"
+  },
+  "up_bd1eeae4df": {
+    "kind": "image",
+    "label": "플랫B 부스러기 4",
+    "w": 27,
+    "h": 27,
+    "file": "assets/uploads/up_bd1eeae4df.png"
+  },
+  "up_70b4b26a9b": {
+    "kind": "image",
+    "label": "플랫B 부스러기 5",
+    "w": 28,
+    "h": 28,
+    "file": "assets/uploads/up_70b4b26a9b.png"
+  },
+  "up_3656c64a2a": {
+    "kind": "image",
+    "label": "플랫B 부스러기 6",
+    "w": 53,
+    "h": 54,
+    "file": "assets/uploads/up_3656c64a2a.png"
+  },
+  "up_8a7e3b8245": {
+    "kind": "image",
+    "label": "플랫B 부스러기 7",
+    "w": 15,
+    "h": 15,
+    "file": "assets/uploads/up_8a7e3b8245.png"
+  },
+  "up_b293c19e37": {
+    "kind": "image",
+    "label": "플랫B 부스러기 8",
+    "w": 19,
+    "h": 19,
+    "file": "assets/uploads/up_b293c19e37.png"
+  },
+  "up_c005670cf5": {
+    "kind": "image",
+    "label": "플랫B 부스러기 9",
+    "w": 21,
+    "h": 21,
+    "file": "assets/uploads/up_c005670cf5.png"
+  },
+  "up_f7a2252507": {
+    "kind": "image",
+    "label": "플랫B 부스러기 10",
+    "w": 38,
+    "h": 39,
+    "file": "assets/uploads/up_f7a2252507.png"
+  },
+  "up_87470179e8": {
+    "kind": "image",
+    "label": "플랫B 크루아상 4",
+    "w": 121,
+    "h": 75,
+    "file": "assets/uploads/up_87470179e8.png"
+  },
+  "up_309e88dc25": {
+    "kind": "image",
+    "label": "플랫B 부스러기 11",
+    "w": 23,
+    "h": 23,
+    "file": "assets/uploads/up_309e88dc25.png"
+  },
+  "up_0fcb9a1f2d": {
+    "kind": "image",
+    "label": "플랫B 부스러기 12",
+    "w": 18,
+    "h": 20,
+    "file": "assets/uploads/up_0fcb9a1f2d.png"
+  },
+  "up_abaff0f0a7": {
+    "kind": "image",
+    "label": "플랫B 부스러기 13",
+    "w": 31,
+    "h": 31,
+    "file": "assets/uploads/up_abaff0f0a7.png"
+  },
+  "up_3157e2c111": {
+    "kind": "image",
+    "label": "플랫B 부스러기 14",
+    "w": 17,
+    "h": 18,
+    "file": "assets/uploads/up_3157e2c111.png"
+  },
+  "up_3721a3a073": {
+    "kind": "image",
+    "label": "플랫B 부스러기 15",
+    "w": 28,
+    "h": 28,
+    "file": "assets/uploads/up_3721a3a073.png"
+  },
+  "up_142cae8745": {
+    "kind": "image",
+    "label": "플랫B 부스러기 16",
+    "w": 31,
+    "h": 31,
+    "file": "assets/uploads/up_142cae8745.png"
+  },
+  "up_66b4fc8e98": {
+    "kind": "image",
+    "label": "플랫B 로고",
+    "w": 865,
+    "h": 555,
+    "file": "assets/uploads/up_66b4fc8e98.png"
+  },
+  "up_17afc2bae5": {
+    "kind": "image",
+    "label": "새 타이틀 배경",
+    "w": 1672,
+    "h": 941,
+    "file": "assets/uploads/up_17afc2bae5.png"
+  },
+  "up_cf55acd3ba": {
+    "kind": "image",
+    "label": "새 타이틀 로고",
+    "w": 778,
+    "h": 473,
+    "file": "assets/uploads/up_cf55acd3ba.png"
+  },
+  "up_f696309747": {
+    "kind": "image",
+    "label": "새 타이틀 우체통 (닫힘, 처음 장면)",
+    "w": 533,
+    "h": 880,
+    "file": "assets/uploads/up_f696309747.png"
+  },
+  "up_7062783086": {
+    "kind": "image",
+    "label": "새 타이틀 우체통 (열림)",
+    "w": 491,
+    "h": 539,
+    "file": "assets/uploads/up_7062783086.png"
+  },
+  "up_0becaafe8a": {
+    "kind": "image",
+    "label": "새 타이틀 편지 1",
+    "w": 272,
+    "h": 176,
+    "file": "assets/uploads/up_0becaafe8a.png"
+  },
+  "up_2f0a279385": {
+    "kind": "image",
+    "label": "새 타이틀 편지 2",
+    "w": 211,
+    "h": 128,
+    "file": "assets/uploads/up_2f0a279385.png"
+  },
+  "up_250e0bc439": {
+    "kind": "image",
+    "label": "새 타이틀 편지 3",
+    "w": 264,
+    "h": 104,
+    "file": "assets/uploads/up_250e0bc439.png"
+  },
+  "up_4adae6ee8f": {
+    "kind": "image",
+    "label": "새 타이틀 편지 4",
+    "w": 219,
+    "h": 101,
+    "file": "assets/uploads/up_4adae6ee8f.png"
+  },
+  "up_e58aa4dbea": {
+    "kind": "image",
+    "label": "새 타이틀 크루아상 1",
+    "w": 230,
+    "h": 136,
+    "file": "assets/uploads/up_e58aa4dbea.png"
+  },
+  "up_10703528e4": {
+    "kind": "image",
+    "label": "새 타이틀 크루아상 2",
+    "w": 211,
+    "h": 162,
+    "file": "assets/uploads/up_10703528e4.png"
+  },
+  "up_426f20559d": {
+    "kind": "image",
+    "label": "새 타이틀 크루아상 3",
+    "w": 137,
+    "h": 123,
+    "file": "assets/uploads/up_426f20559d.png"
+  },
+  "up_72c92c607c": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 1",
+    "w": 41,
+    "h": 36,
+    "file": "assets/uploads/up_72c92c607c.png"
+  },
+  "up_cad5c6ab9a": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 2",
+    "w": 23,
+    "h": 20,
+    "file": "assets/uploads/up_cad5c6ab9a.png"
+  },
+  "up_a1d7bea834": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 3",
+    "w": 38,
+    "h": 28,
+    "file": "assets/uploads/up_a1d7bea834.png"
+  },
+  "up_ba94e98b65": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 4",
+    "w": 23,
+    "h": 19,
+    "file": "assets/uploads/up_ba94e98b65.png"
+  },
+  "up_c7b0e4f3fa": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 5",
+    "w": 36,
+    "h": 29,
+    "file": "assets/uploads/up_c7b0e4f3fa.png"
+  },
+  "up_4ee0740930": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 6",
+    "w": 32,
+    "h": 28,
+    "file": "assets/uploads/up_4ee0740930.png"
+  },
+  "up_66e8de4ff9": {
+    "kind": "image",
+    "label": "새 타이틀 부스러기 7",
+    "w": 37,
+    "h": 28,
+    "file": "assets/uploads/up_66e8de4ff9.png"
+  },
+  "up_efb86fbfb8": {
+    "kind": "image",
+    "label": "새 타이틀 종이 (큰)",
+    "w": 1602,
+    "h": 536,
+    "file": "assets/uploads/up_efb86fbfb8.png"
+  },
+  "up_8f3fba9e59": {
+    "kind": "image",
+    "label": "새 타이틀 종이 (작은)",
+    "w": 895,
+    "h": 348,
+    "file": "assets/uploads/up_8f3fba9e59.png"
+  },
+  "up_7aefe0be55": {
+    "kind": "image",
+    "label": "새 타이틀 배경 (우체통 없음)",
+    "w": 1672,
+    "h": 941,
+    "file": "assets/uploads/up_7aefe0be55.png"
   }
 }

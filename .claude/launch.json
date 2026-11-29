@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "ui-editor",
-      "runtimeExecutable": "C:\\Users\\mbc\\.local\\bin\\uv.exe",
+      "runtimeExecutable": "uv",
       "runtimeArgs": ["run", "--no-project", "python", "UI_Editor/server.py"],
       "port": 5177,
       "url": "http://127.0.0.1:5177"
