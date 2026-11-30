@@ -246,6 +246,7 @@ namespace BreadPrototype
         {
             if (bakeTitle == null) SetupBakeStyles();
             Recipe recipe = Recipes[bakeRecipe];
+            DrawBakeBackdrop();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
             // The notebook, title and tabs come from the editor screen "굽기 · 공통 틀" (canvas coordinates).
             Rect notebook = UiLayout.Rect(BakeFrame, "notebook", RecipeNotebook);
@@ -301,6 +302,19 @@ namespace BreadPrototype
             }
         }
 
+        // The village picture behind the notebook (the editor's preview background), covering the whole
+        // window so the room around the work bench doesn't show through.
+        private void DrawBakeBackdrop()
+        {
+            if (!bakeArt.TryGetValue("bake_backdrop", out Texture2D backdrop))
+                bakeArt["bake_backdrop"] = backdrop = Resources.Load<Texture2D>("BakeUI/bake_backdrop");
+            if (backdrop == null) return;
+            Matrix4x4 keep = GUI.matrix;
+            GUI.matrix = Matrix4x4.identity;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), backdrop, ScaleMode.ScaleAndCrop);
+            GUI.matrix = keep;
+        }
+
         // ---------- UI editor hookup ----------
         // Every step is laid out in the UI layout editor: "굽기 1 · 재료 고르기" ... "굽기 6 · 실패작", drawn over
         // "굽기 · 공통 틀" (UI_Editor/tools/make_bake_screens.py made them). Layers live on the 1280x720 canvas while a
@@ -318,11 +332,47 @@ namespace BreadPrototype
         {
             Step.Ingredients => recipe.Techniques == 0 ? "bake_ingredients" : bakeRecipe == 7 ? "bake_ingredients_star" : "bake_ingredients_tech",
             Step.Knead => "bake_knead",
-            Step.Shape => "bake_shape",
-            Step.Technique => CurrentTechniqueGame switch { Fermentation => "bake_ferment", ButterFold => "bake_butter", SweetFilling => "bake_filling", _ => "bake_crisp" },
+            Step.Shape => OwnScreen(ShapeGarnish ? "bake_shape_star" : bakeRecipe == 0 ? "bake_shape" : "bake_shape_" + bakeRecipe, "bake_shape"),
+            Step.Technique => CurrentTechniqueGame switch
+            {
+                Fermentation => "bake_ferment", ButterFold => "bake_butter", SweetFilling => "bake_filling",
+                _ => OwnScreen(CrispPicture == 1 ? "bake_crisp_baguette" : CrispPicture == 7 ? "bake_crisp_star" : "bake_crisp", "bake_crisp")
+            },
             Step.Oven => "bake_oven",
             _ => result < 0 ? "bake_result_fail" : "bake_result"
         };
+
+        // Shaping and spraying have a screen per bread picture in the editor; older layouts fall back to the shared one.
+        private static string OwnScreen(string key, string shared) => UiLayout.HasScreen(key) ? key : shared;
+        private bool OnOwnScreen(string shared) => bakeScreen != shared;
+        private bool ShapeGarnish => bakeRecipe == 7 && shapes == 1;
+        private int CrispPicture => bakeRecipe is 1 or 7 ? bakeRecipe : 2;
+
+        // The editor's drag guide (layer "guide") in drawing coordinates, or null when the screen has none.
+        private Vector2[] EditorGuide(int count = 0)
+        {
+            Vector2[] canvas = BakeLayer("guide") is { hidden: false } layer ? layer.CanvasPoints() : null;
+            if (canvas == null) return null;
+            var points = new Vector2[canvas.Length];
+            for (int i = 0; i < canvas.Length; i++) points[i] = (canvas[i] - bakeOffset) / bakeScale;
+            return count > 0 ? ResampleDrawing(points, count) : points;
+        }
+
+        // Evenly spaced points along a polyline that is already in drawing coordinates.
+        private static Vector2[] ResampleDrawing(IReadOnlyList<Vector2> line, int count)
+        {
+            var lengths = new float[line.Count];
+            for (int i = 1; i < line.Count; i++) lengths[i] = lengths[i - 1] + Vector2.Distance(line[i - 1], line[i]);
+            var points = new Vector2[count];
+            int segment = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float distance = lengths[^1] * i / (count - 1);
+                while (segment < line.Count - 2 && lengths[segment + 1] < distance) segment++;
+                points[i] = Vector2.Lerp(line[segment], line[segment + 1], Mathf.InverseLerp(lengths[segment], lengths[segment + 1], distance));
+            }
+            return points;
+        }
 
         private UiLayout.Layer BakeLayer(string id) => UiLayout.Find(bakeScreen, id);
         private bool BakeHidden(string id) => BakeLayer(id)?.hidden == true;
@@ -492,9 +542,10 @@ namespace BreadPrototype
             }
         }
 
-        // A technique chip; its caption is the layer id + "_text".
-        private bool BakeChip(string id, Rect fallback, string caption, bool on)
+        // Technique chip i: layer "chip_i", its caption layer "chip_text_i".
+        private bool BakeChip(int i, Rect fallback, string caption, bool on)
         {
+            string id = "chip_" + i;
             Rect rect = P(B(id, fallback));
             bool hovered = rect.Contains(pointer);
             if (!BakeHidden(id))
@@ -504,7 +555,7 @@ namespace BreadPrototype
                 SlicedArt(on ? "tab_done" : "tab_todo", rect, 11);
                 GUI.color = previous;
             }
-            BText(id + "_text", fallback, bakeNote, caption);
+            BText("chip_text_" + i, fallback, bakeNote, caption);
             return Clicked(rect, hovered);
         }
 
@@ -518,8 +569,10 @@ namespace BreadPrototype
                     int row = (i + 2) % Roles.Length;
                     float y = 466 + i * 24;
                     BText("role_" + i, new Rect(385, y, 120, 22), bakeSmall, Roles[row]);
-                    string choice = roleChoices[row] < 0 ? "기술 고르기" : Techniques[roleChoices[row]];
-                    if (BakeChip("chip_" + i, new Rect(505, y, 265, 22), choice, roleChoices[row] >= 0))
+                    // With the role label hidden in the editor, the chip names its role until a technique is picked.
+                    string unset = BakeHidden("role_" + i) ? Roles[row] : "기술 고르기";
+                    string choice = roleChoices[row] < 0 ? unset : Techniques[roleChoices[row]];
+                    if (BakeChip(i, new Rect(505, y, 265, 22), choice, roleChoices[row] >= 0))
                         roleChoices[row] = roleChoices[row] == 3 ? -1 : roleChoices[row] + 1;
                 }
                 techniqueMask = 0;
@@ -531,7 +584,7 @@ namespace BreadPrototype
             for (int i = 0; i < Techniques.Length; i++)
             {
                 int bit = 1 << i;
-                if (BakeChip("chip_" + i, new Rect(412 + i % 2 * 170, 474 + i / 2 * 38, 160, 30), Techniques[i], (techniqueMask & bit) != 0))
+                if (BakeChip(i, new Rect(412 + i % 2 * 170, 474 + i / 2 * 38, 160, 30), Techniques[i], (techniqueMask & bit) != 0))
                     techniqueMask ^= bit;
             }
         }
@@ -550,7 +603,7 @@ namespace BreadPrototype
             if (!BakeHidden("track")) Art("knead_track", P(track));
             if (!BakeHidden("zone")) Art("knead_zone", P(track.x + track.width * (target - tolerance), zone.y, track.width * 2 * tolerance, zone.height));
             if (!BakeHidden("needle")) Art("knead_needle", P(track.x + track.width * phase - needle.width / 2, needle.y, needle.width, needle.height));
-            BArt("bowl", "knead_bowl", new Rect(267, 274, 263, 263));
+            BArt("bowl", "bowl_base", new Rect(267, 274, 263, 263)); // same bowl as the ingredients step
             // The dough squashes briefly after each good knead.
             float squash = Mathf.Exp(-(Now - kneadPulse) * 7);
             Rect dough = P(Follow("dough", KneadDough[0], KneadDough[bakeRecipe]));
@@ -567,14 +620,15 @@ namespace BreadPrototype
 
         private void DrawShape(Recipe recipe)
         {
-            bool garnish = bakeRecipe == 7 && shapes == 1;
+            bool garnish = ShapeGarnish;
             const int segments = 64;
             Vector2[] path = ShapePath(garnish);
             float tolerance = ShapeTolerance(shapeCheckpoint / (float)segments);
             Vector2 start = path[0], end = path[segments];
             StageHeader(garnish ? "별 장식 빚기" : recipe.Shape,
                 shapeStart.HasValue ? $"성형 {Mathf.RoundToInt(shapeCheckpoint * 100f / segments)}%" : "");
-            if (!BakeHidden("art")) Art(garnish ? "shape_7b" : "shape_" + bakeRecipe, P(Follow("art", ShapeArt[0], garnish ? StarArt : ShapeArt[bakeRecipe])));
+            TrackDragProgress(shapeCheckpoint / (float)segments);
+            BouncyArt("art", garnish ? "shape_7b" : "shape_" + bakeRecipe, P(Follow("art", ShapeArtStart(garnish), garnish ? StarArt : ShapeArt[bakeRecipe])));
             Vector2 mouse = pointer;
             if (pointerDown && Vector2.Distance(mouse, start) <= 26)
             {
@@ -640,8 +694,12 @@ namespace BreadPrototype
             return Vector2.Lerp(path[index], path[index + 1], position - index);
         }
 
+        // The art layer on a bread's own shaping screen shows that bread; on the shared one, the loaf.
+        private Rect ShapeArtStart(bool garnish) => OnOwnScreen("bake_shape") ? garnish ? StarArt : ShapeArt[bakeRecipe] : ShapeArt[0];
+
         private Vector2[] ShapePath(bool garnish)
         {
+            if (EditorGuide(65) is Vector2[] edited) return edited;
             shapePaths ??= new[]
             {
                 Resample(LoafOutline()), Points(BaguettePath), Points(CampagnePath), Points(CrescentPath),
@@ -649,7 +707,8 @@ namespace BreadPrototype
             };
             // The guide moves with the shaping art layer (laid out on the first bread).
             Vector2[] raw = shapePaths[garnish ? 8 : bakeRecipe], path = new Vector2[raw.Length];
-            for (int i = 0; i < raw.Length; i++) path[i] = Follow("art", ShapeArt[0], raw[i]);
+            Rect start = ShapeArtStart(garnish);
+            for (int i = 0; i < raw.Length; i++) path[i] = Follow("art", start, raw[i]);
             return path;
         }
 
@@ -813,6 +872,7 @@ namespace BreadPrototype
             const float lineY = 381, left = 183, right = 614, lowest = .45f, highest = .88f;
             BArt("art", "tech_3", ButterArt);
             Vector2 a = Follow("art", ButterArt, P(left, lineY)), b = Follow("art", ButterArt, P(right, lineY)), handle = Follow("art", ButterArt, P(171, lineY));
+            GuideLine(ref a, ref b, ref handle);
             if (pointerDown && Vector2.Distance(pointer, handle) <= 26)
             {
                 shapeStart = pointer;
@@ -830,12 +890,58 @@ namespace BreadPrototype
             else feedback = "버터 위에서 놓아야 반죽이 접혀요.";
         }
 
+        // A straight drag line from the editor's guide: its first and last points, kept level (these games
+        // read only left-to-right progress). The handle keeps its place just in front of the line's start.
+        private void GuideLine(ref Vector2 a, ref Vector2 b, ref Vector2 handle)
+        {
+            if (EditorGuide() is not Vector2[] g) return;
+            float span = b.x == a.x ? 0 : (handle.x - a.x) / (b.x - a.x);
+            a = g[0];
+            b = new Vector2(g[^1].x, a.y);
+            handle = new Vector2(a.x + (b.x - a.x) * span, a.y);
+        }
+
+        // Drag games along a line: when the progress passes 10%, 30% and 70%, the picture gives a squishy
+        // bounce (squash and stretch that settles, anchored at its bottom).
+        private static readonly float[] DragMilestones = { .1f, .3f, .7f };
+        private int dragMilestone;
+        private float dragPulse = -10;
+
+        private void TrackDragProgress(float progress)
+        {
+            int reached = 0;
+            while (reached < DragMilestones.Length && progress >= DragMilestones[reached]) reached++;
+            if (reached > dragMilestone) dragPulse = Now;
+            dragMilestone = reached; // drops back when the drag restarts
+        }
+
+        private void BouncyArt(string id, string art, Rect rect)
+        {
+            if (BakeHidden(id)) return;
+            float t = Now - dragPulse, wobble = Mathf.Exp(-t * 5.5f) * Mathf.Cos(t * 21);
+            float w = rect.width * (1 + .07f * wobble), h = rect.height * (1 - .07f * wobble);
+            WithOpacity(BakeLayer(id), () => Art(art, new Rect(rect.center.x - w / 2, rect.yMax - h, w, h)));
+        }
+
+        // A few soft droplets drifting down from the spray onto the line around point.
+        private void DrawMistPuff(Vector2 point)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float t = (Now * 2.2f + i / 6f) % 1;
+                float x = point.x - 18 + i * 7 + Mathf.Sin(i * 2.3f + Now * 4) * 4;
+                float y = point.y - 34 + t * 34;
+                Circle(new Vector2(x, y), 3 + t * 3, new Color(.6f, .82f, .9f, .55f * (1 - t)));
+            }
+        }
+
         private void DrawSweetFilling()
         {
             const float lineY = 396, left = 161, right = 626;
             const int segments = 12;
-            BArt("art", "tech_5", FillingArt);
+            BouncyArt("art", "tech_5", P(B("art", FillingArt)));
             Vector2 a = Follow("art", FillingArt, P(left, lineY)), b = Follow("art", FillingArt, P(right, lineY)), handle = Follow("art", FillingArt, P(148, lineY));
+            GuideLine(ref a, ref b, ref handle);
             if (pointerDown && Vector2.Distance(pointer, handle) <= 26)
             {
                 shapeStart = pointer;
@@ -864,6 +970,7 @@ namespace BreadPrototype
                 }
             }
             float filled = shapeCheckpoint / (float)segments;
+            TrackDragProgress(filled);
             DragLine(a, b, filled, C("#EE97A0"), 14);
             if (shapeCheckpoint > 0 || shapeStart.HasValue) DragHandle(new Vector2(Mathf.Lerp(a.x, b.x, filled), a.y), C("#E26F7C"));
             else Circle(handle, 10, C("#E26F7C"));
@@ -882,14 +989,19 @@ namespace BreadPrototype
         {
             const int segments = 10;
             // Baguette, round loaf (also the stand-in for other breads) and the star garnish.
-            int art = bakeRecipe is 1 or 7 ? bakeRecipe : 2;
+            int art = CrispPicture;
             Rect bread = art switch { 1 => new Rect(192, 336, 403, 120), 7 => new Rect(274, 286, 250, 232), _ => new Rect(276, 276, 294, 265) };
             (float left, float right, float lineY, float startX) = art switch { 1 => (185f, 602f, 396f, 176f), 7 => (237f, 560f, 408f, 228f), _ => (240f, 601f, 408f, 239f) };
-            if (!BakeHidden("art")) Art("tech_" + art, P(Follow("art", CrispArt, bread)));
-            Vector2 a = Follow("art", CrispArt, P(left, lineY)), b = Follow("art", CrispArt, P(right, lineY));
-            // The sprayer sits up-left of where its mist lands; its resting place is its own layer.
+            // On a picture's own screen its layers show that picture; on the shared one, the round loaf.
+            bool own = OnOwnScreen("bake_crisp");
+            Rect artStart = own ? bread : CrispArt;
             Vector2 offset = new(-91, -127);
-            Rect resting = P(Follow("sprayer", SprayerRest, new Rect(new Vector2(startX, lineY) + offset, new Vector2(190, 121))));
+            Rect rest = new(new Vector2(startX, lineY) + offset, new Vector2(190, 121));
+            BouncyArt("art", "tech_" + art, P(Follow("art", artStart, bread)));
+            Vector2 a = Follow("art", artStart, P(left, lineY)), b = Follow("art", artStart, P(right, lineY));
+            if (EditorGuide() is Vector2[] g) { a = g[0]; b = new Vector2(g[^1].x, a.y); }
+            // The sprayer sits up-left of where its mist lands; its resting place is its own layer.
+            Rect resting = P(Follow("sprayer", own ? rest : SprayerRest, rest));
             if (pointerDown && resting.Contains(pointer))
             {
                 shapeStart = pointer;
@@ -913,10 +1025,26 @@ namespace BreadPrototype
                 }
             }
             float wet = shapeCheckpoint / (float)segments;
+            TrackDragProgress(wet);
             for (float x = a.x; x < Mathf.Lerp(a.x, b.x, wet); x += 14)
                 Circle(new Vector2(x, a.y + Mathf.Sin(x * .7f) * 16), 5, new Color(.6f, .82f, .9f, .45f));
             DragLine(a, b, wet, BakeDone, 7);
-            Art("sprayer", shapeStart.HasValue ? new Rect(pointer + offset, new Vector2(190, 121)) : resting);
+            if (shapeStart.HasValue)
+            {
+                // While held, the sprayer rides along the line (its mist lands on the line under the pointer),
+                // jiggling as it pumps, with a puff of mist at the nozzle.
+                Vector2 mist = new(Mathf.Clamp(pointer.x, a.x - 12, b.x), a.y);
+                Vector2 pump = new(0, Mathf.Sin(Now * 26) * 2.5f);
+                DrawMistPuff(mist);
+                Art("sprayer", new Rect(mist + offset + pump, new Vector2(190, 121)));
+            }
+            else
+            {
+                // Resting: a gentle bob so it reads as something to pick up.
+                Rect bob = resting;
+                bob.y += Mathf.Sin(Now * 2.6f) * 3;
+                Art("sprayer", bob);
+            }
             if (!pointerUp || !shapeStart.HasValue) return;
             pointerUp = false;
             shapeStart = null;
@@ -972,14 +1100,8 @@ namespace BreadPrototype
             string heading = result < 0 ? FailedBreads[-1 - result] : result == bakeRecipe ? "레시피 획득 성공" : Recipes[result].Name + " 완성";
             BText("heading", new Rect(46, 149, 520, 40), bakeHeading, heading);
             if (result >= 0) { if (!BakeHidden("art")) Art("result_" + result, P(Follow("art", ResultArt[0], ResultArt[result]))); }
-            else if (!BakeHidden("art"))
-            {
-                // Failed bakes reuse the dough art, scorched.
-                Color previous = GUI.color;
-                GUI.color = new Color(.55f, .44f, .4f);
-                Art("knead_dough_" + bakeRecipe, P(B("art", new Rect(297, 300, 205, 173))));
-                GUI.color = previous;
-            }
+            // Failed bakes show the bread being made, burnt (result_N_burnt, made by UI_Editor/tools/make_burnt_breads.py).
+            else if (!BakeHidden("art")) Art("result_" + bakeRecipe + "_burnt", P(Follow("art", ResultArt[0], ResultArt[bakeRecipe])));
             string description = practicing
                 ? result == bakeRecipe ? $"연습 성공! {Josa(Recipes[bakeRecipe].Name, "을", "를")} 완성했어요."
                     : "연습 결과가 목표 레시피와 달라요. 재료와 기술을 다시 확인해요."

@@ -78,19 +78,58 @@ namespace BreadPrototype
             else if (PauseTape(new Rect(505, 388, 266, 62), new Rect(520, 401, 240, 40), "게임 방법")) pauseHelp = true;
         }
 
-        // The controls page reuses the restart letter: title on top, the keys in two columns, two tapes below.
         private void DrawPauseHelp()
         {
-            Art("menu_restart", new Rect(370, 103, 541, 516));
-            GUI.Label(new Rect(468, 178, 332, 44), "게임 방법", menuHeading);
+            int pick = DrawHelpPage("계속하기");
+            if (pick == 1) pauseHelp = false;
+            else if (pick == 2) CloseOverlay();
+        }
+
+        // The controls page (editor screen "게임 방법", shared by the pause menu and the title): the restart letter,
+        // title on top, the keys in two columns, two tapes below. Returns 1 for the left tape, 2 for the right one.
+        // The words come from the editor; the right tape's word is the caller's (계속하기 / 시작하기).
+        private const string HelpScreen = "help";
+
+        private int DrawHelpPage(string next)
+        {
+            Art("menu_restart", UiLayout.Rect(HelpScreen, "panel", new Rect(370, 103, 541, 516)));
+            HelpLabel("heading", new Rect(468, 178, 332, 44), "게임 방법", menuHeading);
             for (int i = 0; i < HelpLines.Length; i++)
             {
                 float y = 246 + i * 33;
-                GUI.Label(new Rect(420, y, 170, 30), HelpLines[i].key, helpKey);
-                GUI.Label(new Rect(612, y, 260, 30), HelpLines[i].what, helpText);
+                HelpLabel("key_" + i, new Rect(420, y, 170, 30), HelpLines[i].key, helpKey);
+                HelpLabel("what_" + i, new Rect(612, y, 260, 30), HelpLines[i].what, helpText);
             }
-            if (TapeButton(new Rect(436, 492, 160, 52), new Rect(448, 503, 135, 29), "돌아가기")) pauseHelp = false;
-            else if (TapeButton(new Rect(698, 492, 164, 52), new Rect(710, 503, 140, 31), "계속하기")) CloseOverlay();
+            if (HelpTape("back_text", new Rect(448, 503, 135, 29), null)) return 1;
+            if (HelpTape("next_text", new Rect(710, 503, 140, 31), next)) return 2;
+            return 0;
+        }
+
+        private void HelpLabel(string id, Rect fallback, string text, GUIStyle style)
+        {
+            if (UiLayout.Find(HelpScreen, id) is not UiLayout.Layer layer || layer.type != "text") { GUI.Label(fallback, text, style); return; }
+            LayerLabel(layer.Rect, string.IsNullOrEmpty(layer.text) ? text : layer.text, style, layer, 1);
+        }
+
+        // A tape strip on the letter: the caption layer sits on it and the strip around it is the click area.
+        private bool HelpTape(string id, Rect fallback, string text)
+        {
+            UiLayout.Layer layer = UiLayout.Find(HelpScreen, id);
+            Rect caption = layer?.Rect ?? fallback;
+            Rect tape = new(caption.x - 12, caption.y - 11, caption.width + 25, caption.height + 22);
+            bool hovered = tape.Contains(pointer);
+            string words = text ?? (string.IsNullOrEmpty(layer?.text) ? "돌아가기" : layer.text);
+            GUIStyle style = hovered ? menuTapeHover : menuTape;
+            if (layer is { hidden: false } && layer.type == "text")
+            {
+                // keep the hover colour: lettering from the editor, colour from the tape state
+                string color = layer.color;
+                if (hovered) layer.color = null;
+                LayerLabel(caption, words, style, layer, 1);
+                layer.color = color;
+            }
+            else if (layer == null) FitLabel(caption, words, style, 14);
+            return Clicked(tape, hovered);
         }
 
         private bool PauseTape(Rect tape, Rect caption, string text)

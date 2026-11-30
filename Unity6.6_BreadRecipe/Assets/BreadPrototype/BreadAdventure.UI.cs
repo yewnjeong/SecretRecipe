@@ -293,57 +293,6 @@ namespace BreadPrototype
             TurnNotebookPage(NotebookPages[(index + step + NotebookPages.Length) % NotebookPages.Length]);
         }
 
-        // Shared frame for the bag, recipe-book and album pages, with page tabs at the top.
-        private void DrawNotebook()
-        {
-            Panel(new Rect(160,55,960,610));
-            float x = 196;
-            for (int i = 0; i < NotebookPages.Length; i++)
-            {
-                bool open = mode == NotebookPages[i];
-                float width = NotebookTitles[i].Length * 22 + 60;
-                if (Button(new Rect(x,74,width,44),NotebookTitles[i],open ? Gold : C("#EADBC6")) && !open) TurnNotebookPage(NotebookPages[i]);
-                x += width + 8;
-            }
-            Label(x + 16,80,300,32,"←  →  페이지 넘기기",smallStyle);
-            if (Button(new Rect(954,78,130,38),"닫기  [Tab]",Mint)) CloseOverlay();
-            Fill(new Rect(196,126,888,2),C("#E4D3BC"));
-        }
-
-        private void DrawBag()
-        {
-            DrawNotebook();
-            // Outfits aren't made yet.
-            Label(196,144,400,40,"옷",textStyle);
-            Label(196,186,400,38,"Coming Soon",smallStyle);
-            Label(196,300,400,40,"가진 것",textStyle);
-            Label(196,342,400,34,$"시식용 빵 {progress.samples}개",smallStyle);
-            Label(196,374,400,34,$"펫 간식 {progress.treats}개",smallStyle);
-            if (HasBaitDish) Label(196,406,400,34,"빵 미끼 접시 · 식물 친구 앞에서 E로 사용",smallStyle);
-
-            const float x = 640, w = 444;
-            Label(x,144,w,40,"펫",textStyle);
-            float y = 190;
-            if (progress.pets == 0)
-                Label(x,y,w,60,"아직 함께하는 펫이 없어요. 마을의 식물 친구에게 빵을 나눠 줘 보세요.",smallStyle);
-            for (int i = 0; i < PetKinds.Length; i++)
-            {
-                if ((progress.pets & (1 << i)) == 0) continue;
-                float fullness = progress.petFullness[i];
-                Label(x,y,w,30,$"{progress.petNames[i]} · {PetKinds[i]}   배부름 {Mathf.CeilToInt(fullness)}%",smallStyle);
-                Fill(new Rect(x,y+31,w,8),C("#D9C5BA"));
-                Fill(new Rect(x,y+31,w*fullness/100,8),fullness < HungryLevel ? Rose : Mint);
-                GUI.enabled = progress.treats > 0 && fullness < 100;
-                if (Button(new Rect(x,y+50,140,38),"간식 주기",Gold)) FeedPet(i,true);
-                GUI.enabled = progress.samples > 0 && fullness < 100;
-                if (Button(new Rect(x+150,y+50,140,38),"빵 주기",Gold)) FeedPet(i,false);
-                GUI.enabled = progress.activePet != i;
-                if (Button(new Rect(x+300,y+50,144,38),progress.activePet == i ? "산책 중" : "함께 걷기",Mint)) SetActivePet(i);
-                GUI.enabled = true;
-                y += 112;
-            }
-        }
-
         private void DrawStorage()
         {
             Panel(new Rect(22,188,410,332));
@@ -354,30 +303,6 @@ namespace BreadPrototype
         }
 
         private void DrawDialogue() => DrawSpeech();
-
-        private void DrawBook()
-        {
-            DrawNotebook();
-            for (int i = 0; i < Recipes.Length; i++)
-            {
-                bool known = (progress.learned & (1 << i)) != 0;
-                int technique = System.Array.IndexOf(BasicRecipes, i);
-                float x = i < 4 ? 196 : 656;
-                float y = 150 + i % 4 * 67;
-                Fill(new Rect(x,y,426,54), known ? Mint : C("#EEDFC8"));
-                Label(x+12,y,402,29,known ? Recipes[i].Name : $"{i+1:00}  ·  (?)",textStyle);
-                if (known) Label(x+12,y+28,402,23,technique >= 0 ? Techniques[technique] : "창작 레시피 완성",smallStyle);
-            }
-            Label(196,433,824,38,"실패작 컬렉션",textStyle);
-            for (int i = 0; i < FailedBreads.Length; i++)
-            {
-                bool known = (progress.failures & (1 << i)) != 0;
-                float x = 196 + i * 302;
-                Fill(new Rect(x,478,282,60), known ? C("#EBD0D8") : C("#EEDFC8"));
-                Label(x,478,282,60,known ? FailedBreads[i] : "미발견",centeredStyle);
-            }
-            Label(196,565,860,46,"창작할 때는 도감에서 배운 제조법을 골라요.",smallStyle);
-        }
 
         private void StartFoldLesson()
         {

@@ -18,10 +18,20 @@ namespace BreadPrototype
         [Serializable]
         public class Layer
         {
-            public string id, type, text, font, color, align, valign;
+            public string id, type, text, font, color, align, valign, asset;
             public float x, y, w, h, size, opacity = 1;
             public bool hidden;
+            public float[] points; // guide layers: [u0, v0, u1, v1, ...] relative to the layer box
             public Rect Rect => new(x, y, w, h);
+
+            // A guide layer's points on the canvas, or null when the layer has fewer than two.
+            public Vector2[] CanvasPoints()
+            {
+                if (points == null || points.Length < 4) return null;
+                var result = new Vector2[points.Length / 2];
+                for (int i = 0; i < result.Length; i++) result[i] = new Vector2(x + points[i * 2] * w, y + points[i * 2 + 1] * h);
+                return result;
+            }
         }
 
         private static Layout layout;
@@ -30,6 +40,17 @@ namespace BreadPrototype
 
         // The layer's rectangle, or fallback when the layout or the layer is missing.
         public static Rect Rect(string screen, string layer, Rect fallback) => Find(screen, layer)?.Rect ?? fallback;
+
+        public static bool HasScreen(string screen)
+        {
+            Refresh();
+            if (layout?.spaces == null) return false;
+            foreach (Space space in layout.spaces)
+                if (space?.screens != null)
+                    foreach (Screen s in space.screens)
+                        if (s?.key == screen) return true;
+            return false;
+        }
 
         // The whole layer, or null when the layout or the layer is missing.
         public static Layer Find(string screen, string layer)

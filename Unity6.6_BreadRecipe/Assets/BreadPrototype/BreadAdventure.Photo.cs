@@ -10,7 +10,7 @@ namespace BreadPrototype
     // Photos are kept only inside the game's data folder and shown on the notebook's album page.
     public sealed partial class BreadAdventure
     {
-        private const int AlbumPageSize = 6;
+        private const int AlbumPageSize = 4;
         private float photoYaw, photoPitch, photoDistance;
         private Vector3 photoFocus;
         private bool photoCapturing;
@@ -113,38 +113,5 @@ namespace BreadPrototype
             return albumTextures[path] = texture;
         }
 
-        private void DrawAlbum()
-        {
-            DrawNotebook();
-            if (albumSelected != null)
-            {
-                Texture2D photo = AlbumTexture(albumSelected);
-                GUI.DrawTexture(new Rect(196, 140, 888, 450), photo, ScaleMode.ScaleToFit);
-                Label(196, 598, 500, 34, File.GetLastWriteTime(albumSelected).ToString("yyyy.MM.dd  HH:mm"), smallStyle);
-                if (Button(new Rect(954, 596, 130, 38), "목록으로", Mint)) albumSelected = null;
-                return;
-            }
-            if (albumPhotos.Length == 0)
-            {
-                Label(196, 160, 888, 60, "아직 찍은 사진이 없어요. 탐험하다가 F2를 눌러 사진을 찍어 보세요.", textStyle);
-                return;
-            }
-            int start = albumPage * AlbumPageSize;
-            for (int i = 0; i < AlbumPageSize && start + i < albumPhotos.Length; i++)
-            {
-                string path = albumPhotos[start + i];
-                Rect cell = new(196 + i % 3 * 304, 146 + i / 3 * 208, 280, 158);
-                Fill(new Rect(cell.x - 4, cell.y - 4, cell.width + 8, cell.height + 8), Color.white);
-                GUI.DrawTexture(cell, AlbumTexture(path), ScaleMode.ScaleAndCrop);
-                if (pointerUp && cell.Contains(pointer)) { albumSelected = path; pointerUp = false; }
-            }
-            int pages = (albumPhotos.Length - 1) / AlbumPageSize + 1;
-            GUI.enabled = albumPage > 0;
-            if (Button(new Rect(196, 596, 130, 38), "◀ 이전", C("#EADBC6"))) albumPage--;
-            GUI.enabled = albumPage < pages - 1;
-            if (Button(new Rect(954, 596, 130, 38), "다음 ▶", C("#EADBC6"))) albumPage++;
-            GUI.enabled = true;
-            Label(340, 600, 600, 32, $"{albumPage + 1} / {pages}   ·   사진 {albumPhotos.Length}장   ·   사진을 누르면 크게 볼 수 있어요", smallStyle);
-        }
     }
 }

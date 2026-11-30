@@ -42,6 +42,7 @@ namespace BreadPrototype
             public List<Vector2> river = new List<Vector2>();
             public List<float> riverRun = new List<float>();
 
+            public VistaPad[] pads;
             public GroundDirtPatch[] patches;
             public Rect[] patchBoxes;
             public List<GroundDirtPath> paths = new List<GroundDirtPath>();
@@ -217,6 +218,7 @@ namespace BreadPrototype
                 EditorUtility.DisplayProgressBar("바깥 풍경 굽기", "물길과 강가", 0.9f);
                 BakeRiver(c);
                 terrain.Flush();
+                SeatGrounded(v, terrain);
             }
             finally { EditorUtility.ClearProgressBar(); }
             AssetDatabase.SaveAssets();
@@ -246,10 +248,17 @@ namespace BreadPrototype
                 if (i > 0) run += Vector2.Distance(c.river[i - 1], c.river[i]);
                 c.riverRun.Add(run);
             }
-            c.patches = v.groundBaker.GetComponentsInChildren<GroundDirtPatch>();
+            // dirt patches on the village ground plus the ones placed under the vista (wider dirt near landmarks)
+            var allPatches = new List<GroundDirtPatch>(v.groundBaker.GetComponentsInChildren<GroundDirtPatch>());
+            allPatches.AddRange(v.GetComponentsInChildren<GroundDirtPatch>());
+            c.patches = allPatches.ToArray();
             c.patchBoxes = new Rect[c.patches.Length];
             for (int i = 0; i < c.patches.Length; i++) c.patchBoxes[i] = c.patches[i].Bounds();
-            foreach (var path in v.groundBaker.GetComponentsInChildren<GroundDirtPath>())
+            c.pads = v.GetComponentsInChildren<VistaPad>();
+            // dirt paths drawn on the village ground plus the ones placed under the vista (paths out to landmarks)
+            var allPaths = new List<GroundDirtPath>(v.groundBaker.GetComponentsInChildren<GroundDirtPath>());
+            allPaths.AddRange(v.GetComponentsInChildren<GroundDirtPath>());
+            foreach (var path in allPaths)
             {
                 var line = path.Sample();
                 if (line.Count < 2) continue;
@@ -286,6 +295,13 @@ namespace BreadPrototype
                     float rw = c.HalfWidth(x, z);
                     float ch = SS(rw + 1.0f, rw * 0.45f, dr) * SS(0f, 5f, d) * SS(0f, 6f, along);
                     hw = Mathf.Lerp(hw, -v.riverDepth, ch);
+                    // hand-placed pads: hill tops for landmarks, level spots, basins under waterfalls
+                    foreach (VistaPad pad in c.pads)
+                    {
+                        if (!pad || !pad.isActiveAndEnabled) continue;
+                        float k = pad.Weight(x, z) * SS(0f, 4f, d);
+                        if (k > 0f) hw = Mathf.Lerp(hw, pad.Height, k);
+                    }
                 }
                 c.h[j * res + i] = hw;
             }
@@ -382,6 +398,28 @@ namespace BreadPrototype
             terrain.detailObjectDensity = 1f;
             terrain.shadowCastingMode = ShadowCastingMode.TwoSided;
             return terrain;
+        }
+
+        // Hand-placed scenery marked VistaGrounded follows the new ground.
+        private static void SeatGrounded(VillageVista v, Terrain terrain)
+        {
+            float Ground(Vector3 p) => terrain.SampleHeight(p) + terrain.transform.position.y;
+            foreach (VistaGrounded g in Object.FindObjectsByType<VistaGrounded>(FindObjectsInactive.Include))
+            {
+                if (g.seatChildren)
+                    foreach (Transform t in g.transform)
+                    {
+                        Undo.RecordObject(t, "Seat on vista");
+                        Vector3 p = t.position;
+                        t.position = new Vector3(p.x, Ground(p) + g.heightOffset, p.z);
+                    }
+                else
+                {
+                    Undo.RecordObject(g.transform, "Seat on vista");
+                    Vector3 p = g.transform.position;
+                    g.transform.position = new Vector3(p.x, Ground(p) + g.heightOffset, p.z);
+                }
+            }
         }
 
         // ---------- colour ----------
@@ -501,8 +539,9 @@ namespace BreadPrototype
                 // tileable blotches: noise sampled on a torus
                 float a = x / (float)size * Mathf.PI * 2f, bb = y / (float)size * Mathf.PI * 2f;
                 float blot = SS(0.4f, 0.62f, Mathf.PerlinNoise(Mathf.Cos(a) * 1.6f + Mathf.Sin(bb) * 0.7f + 20f, Mathf.Sin(a) * 1.6f + Mathf.Cos(bb) * 1.6f + 7f));
-                // mostly the lighter, trodden dirt the village shows near its edges
-                Color col = Color.Lerp(Color.Lerp(mid, b.dirtColor, 0.55f + blot * 0.45f), light, 0.3f);
+                // the village ground's dirt mix (its grass-stroke overlay darkens it a touch, hence the 0.93)
+                // big blotches would repeat every tile, so only a faint wash; the broad variation comes from the splat blend
+                Color col = Color.Lerp(Color.Lerp(mid, b.dirtColor, 0.62f + blot * 0.16f), light, 0.08f) * 0.93f;
                 if (dt != null)
                 {
                     Color t = dt[y * size + x];

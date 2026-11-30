@@ -63,6 +63,13 @@ aside h2 { font-size: 12px; color: var(--muted); margin: 6px 4px 6px; font-weigh
 #stage.boxes .layer.text { outline: 1px dashed rgba(255,0,140,.55); }
 .layer.chalk span { opacity: .93; -webkit-text-stroke: 1.5px currentColor; letter-spacing: .04em; text-shadow: 0 0 1px rgba(255,255,255,.5), 2px 3px 0 rgba(60,20,10,.18); -webkit-mask-image: var(--chalk); mask-image: var(--chalk); -webkit-mask-size: 160px; mask-size: 160px; }
 .layer.underlay { pointer-events: none; }
+/* drag guide (점선 길): only the line and its points take clicks, so the art under it stays clickable */
+.layer.guide { pointer-events: none; display: block; background: transparent; } /* not the pink snap .guide lines */
+.layer.guide svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.layer.guide .hit { pointer-events: stroke; cursor: move; }
+.layer.guide .gpt { display: none; pointer-events: all; cursor: grab; }
+.layer.guide.editing .gpt { display: inline; }
+.layer.guide.locked .hit { cursor: default; }
 #stage.boxes .layer.text.underlay { outline: none; }
 #grid { position: absolute; inset: 0; pointer-events: none; display: none;
   background-image: linear-gradient(rgba(0,120,255,.28) 1px, transparent 1px), linear-gradient(90deg, rgba(0,120,255,.28) 1px, transparent 1px);
@@ -341,6 +348,8 @@ function applyLayerStyle(el, l) {
   el.style.transform = l.rotation ? `rotate(${l.rotation}deg)` : '';
   if (l.type === 'image') {
     el.firstChild.style.transform = l.flipX ? 'scaleX(-1)' : '';
+  } else if (l.type === 'guide') {
+    drawGuide(el.firstChild, l);
   } else {
     const [fam, weight] = FONTS[l.font] || FONTS.bold;
     el.style.fontFamily = fam; el.style.fontWeight = weight; el.style.fontSize = l.size + 'px'; el.style.color = l.color;
@@ -360,6 +369,74 @@ document.documentElement.style.setProperty('--chalk', `url(${(() => {
   return c.toDataURL();
 })()})`);
 
+// ---------- drag guides ----------
+// A guide layer is the path the player drags along in a baking step: points are stored relative to the
+// layer box (flat [u0, v0, u1, v1, ...]) so moving or resizing the box carries the path with it.
+// Drawn like the game (scaled into the notebook): dashed brown line, orange start dot, green end dot.
+const GUIDE = { line: '#785A3D', start: '#F5B54F', end: '#739A61', width: 2.1, dot: 5.3 };
+function guidePoints(l) { const out = []; for (let i = 0; i + 1 < l.points.length; i += 2) out.push([l.x + l.points[i] * l.w, l.y + l.points[i + 1] * l.h]); return out; }
+function setGuidePoints(l, pts, pad = 6) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs) - pad, y0 = Math.min(...ys) - pad, w = Math.max(...xs) - Math.min(...xs) + pad * 2, h = Math.max(...ys) - Math.min(...ys) + pad * 2;
+  Object.assign(l, { x: Math.round(x0 * 10) / 10, y: Math.round(y0 * 10) / 10, w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 });
+  l.points = pts.flatMap(([x, y]) => [Math.round((x - l.x) / l.w * 1e4) / 1e4, Math.round((y - l.y) / l.h * 1e4) / 1e4]);
+}
+function drawGuide(svg, l) {
+  const NS = 'http://www.w3.org/2000/svg';
+  svg.setAttribute('width', l.w); svg.setAttribute('height', l.h);
+  svg.innerHTML = '';
+  const local = guidePoints(l).map(([x, y]) => [x - l.x, y - l.y]);
+  if (local.length < 2) return;
+  const d = local.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.appendChild(e); return e; };
+  mk('path', { d, fill: 'none', stroke: GUIDE.line, 'stroke-width': GUIDE.width, 'stroke-dasharray': '4 4.6', 'stroke-linecap': 'round' });
+  const hit = mk('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 14, class: 'hit' });
+  hit.addEventListener('dblclick', e => { e.stopPropagation(); insertGuidePoint(l, stagePoint(e)); });
+  const [s0, s1] = [local[0], local[local.length - 1]];
+  mk('circle', { cx: s1[0], cy: s1[1], r: GUIDE.dot, fill: GUIDE.end });
+  mk('circle', { cx: s0[0], cy: s0[1], r: GUIDE.dot, fill: GUIDE.start });
+  local.forEach(([x, y], i) => {
+    const h = mk('circle', { cx: x, cy: y, r: 5 / scale, fill: '#fff', stroke: '#1f7aff', 'stroke-width': 1.5 / scale, class: 'gpt' });
+    h.addEventListener('pointerdown', e => startGuideDrag(e, l, i));
+    h.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); removeGuidePoint(l, i); });
+  });
+}
+function startGuideDrag(e, l, i) {
+  if (e.button !== 0 || l.locked) return;
+  e.preventDefault(); e.stopPropagation();
+  const before = snapshot();
+  let moved = false;
+  const move = ev => {
+    const pts = guidePoints(l), p = stagePoint(ev);
+    pts[i] = [opts.snap ? Math.round(p.x) : p.x, opts.snap ? Math.round(p.y) : p.y];
+    setGuidePoints(l, pts); moved = true;
+    refreshLayer(l); syncPropNumbers(l);
+    $('cursor').textContent = `점 ${i + 1}  x ${Math.round(p.x)}  y ${Math.round(p.y)}`;
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', () => { window.removeEventListener('pointermove', move); if (moved) { commit(before); renderLayers(); renderProps(); } }, { once: true });
+}
+function insertGuidePoint(l, p) {
+  if (l.locked) return;
+  const pts = guidePoints(l);
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const dd = Math.hypot(ax + dx * t - p.x, ay + dy * t - p.y);
+    if (dd < bestD) { bestD = dd; best = i; }
+  }
+  change(() => { pts.splice(best + 1, 0, [Math.round(p.x), Math.round(p.y)]); setGuidePoints(l, pts); });
+  select(l.id);
+}
+function removeGuidePoint(l, i) {
+  if (l.locked) return;
+  const pts = guidePoints(l);
+  if (pts.length <= 2) { setStatus('점은 최소 2개가 있어야 해요(시작·끝)', true); return; }
+  change(() => { pts.splice(i, 1); setGuidePoints(l, pts); });
+  select(l.id);
+}
+
 function renderStage() {
   const s = screen();
   const src = bgFile(s);
@@ -375,7 +452,7 @@ function renderStage() {
   const under = s.underlay && screensOf(space()).find(x => x.key === s.underlay && x !== s);
   if (under) for (const l of under.layers) {
     if (l.exploreOnly) continue;
-    const el = makeLayerEl(l); el.classList.add('underlay'); host.appendChild(el);
+    const el = makeLayerEl(activeTabLayer(l, under, s.activeTab)); el.classList.add('underlay'); host.appendChild(el);
   }
   for (const l of s.layers) {
     const el = makeLayerEl(l);
@@ -386,10 +463,23 @@ function renderStage() {
   renderSelection();
 }
 
+// A step screen shows its own tab as the current one on the shared frame below it, like the game does:
+// the frame's tab 0 is laid out as "current" (white art, big bold text), the others as "not current".
+function activeTabLayer(l, frame, active) {
+  if (active == null) return l;
+  const m = /^tab(_text)?_(\d+)$/.exec(l.id);
+  if (!m) return l;
+  const on = +m[2] === active;
+  if (!m[1]) return { ...l, asset: on ? 'bake_recipe_tab_on' : 'bake_recipe_tab_off' };
+  const look = frame.layers.find(x => x.id === (on ? 'tab_text_0' : 'tab_text_1'));
+  return look ? { ...l, size: look.size, font: look.font, color: look.color } : l;
+}
+
 function makeLayerEl(l) {
   const el = document.createElement('div');
   el.className = 'layer ' + l.type; el.dataset.id = l.id;
   if (l.type === 'image') { const img = document.createElement('img'); img.src = manifest[l.asset]?.file || ''; img.draggable = false; el.appendChild(img); }
+  else if (l.type === 'guide') el.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
   else el.appendChild(document.createElement('span'));
   applyLayerStyle(el, l);
   return el;
@@ -397,11 +487,12 @@ function makeLayerEl(l) {
 
 function renderSelection() {
   const l = selected(), sel = $('sel');
-  if (!l || l.hidden) { sel.style.display = 'none'; return; }
+  if (!l || l.hidden) { host.querySelectorAll('.layer.guide.editing').forEach(el => el.classList.remove('editing')); sel.style.display = 'none'; return; }
   sel.style.display = 'block';
   sel.style.left = l.x + 'px'; sel.style.top = l.y + 'px'; sel.style.width = l.w + 'px'; sel.style.height = l.h + 'px';
   sel.style.borderWidth = (1.5 / scale) + 'px';
   sel.querySelectorAll('.h').forEach(h => { h.style.display = l.locked ? 'none' : ''; h.style.transform = `scale(${1 / scale})`; });
+  host.querySelectorAll('.layer.guide').forEach(el => el.classList.toggle('editing', el.dataset.id === l.id));
   $('selLabel').textContent = `${l.name}  ${Math.round(l.x)}, ${Math.round(l.y)}  ${Math.round(l.w)}×${Math.round(l.h)}`;
   $('selLabel').style.transform = `scale(${1 / scale})`; $('selLabel').style.transformOrigin = '0 100%';
 }
@@ -413,7 +504,7 @@ function renderLayers() {
   [...s.layers].reverse().forEach(l => {
     const row = document.createElement('div');
     row.className = 'layer-row' + (l.id === selectedId ? ' active' : '');
-    row.innerHTML = `<span class="kind ${l.type === 'text' ? 't' : ''}">${l.type === 'text' ? '글자' : '그림'}</span><span class="nm"></span>
+    row.innerHTML = `<span class="kind ${l.type === 'text' ? 't' : ''}" ${l.type === 'guide' ? 'style="background:#739A61"' : ''}>${l.type === 'text' ? '글자' : l.type === 'guide' ? '선' : '그림'}</span><span class="nm"></span>
       <button title="보이기/숨기기" class="${l.hidden ? 'off' : ''}">👁</button><button title="잠금" class="${l.locked ? '' : 'off'}">🔒</button>`;
     row.querySelector('.nm').textContent = l.name;
     const [eye, lock] = row.querySelectorAll('button');
@@ -446,7 +537,7 @@ function num(id, label, value) { return `<div><input type="number" id="${id}" va
 function renderProps() {
   const l = selected(), p = $('props');
   if (!l) { $('propTitle').textContent = '속성'; p.innerHTML = '<div class="empty">화면에서 요소를 클릭하면 여기서 자세히 바꿀 수 있어요.</div>'; return; }
-  $('propTitle').textContent = l.type === 'text' ? '글자 속성' : '그림 속성';
+  $('propTitle').textContent = l.type === 'text' ? '글자 속성' : l.type === 'guide' ? '따라 그리는 길' : '그림 속성';
   let html = `<div class="props">
     <label>이름</label><input type="text" id="pName">
     <label>위치·크기</label><div class="row4">${num('pX', 'X', l.x)}${num('pY', 'Y', l.y)}${num('pW', '너비', l.w)}${num('pH', '높이', l.h)}</div>`;
@@ -458,6 +549,10 @@ function renderProps() {
       <label>낙서 효과</label><label style="color:inherit;display:flex;gap:6px;align-items:center"><input type="checkbox" id="pChalk" ${l.chalk ? 'checked' : ''}> 벽에 분필로 쓴 느낌</label>
       <label>가로 정렬</label><div class="seg" id="pAlign">${['left', 'center', 'right'].map(a => `<button data-v="${a}" class="${l.align === a ? 'on' : ''}">${{ left: '왼쪽', center: '가운데', right: '오른쪽' }[a]}</button>`).join('')}</div>
       <label>세로 정렬</label><div class="seg" id="pValign">${['top', 'middle', 'bottom'].map(a => `<button data-v="${a}" class="${(l.valign || 'middle') === a ? 'on' : ''}">${{ top: '위', middle: '가운데', bottom: '아래' }[a]}</button>`).join('')}</div>`;
+  } else if (l.type === 'guide') {
+    html += `<label>점</label><div>${l.points.length / 2}개 (주황 = 시작, 초록 = 끝)</div>
+      <div class="note" style="grid-column:1/-1">점을 끌어 옮겨요 · 선 위를 더블클릭하면 점이 생겨요 · 점을 우클릭하면 지워져요. 상자를 옮기거나 키우면 길 전체가 같이 움직여요.</div>
+      <div class="btns"><button id="pReverse">시작·끝 바꾸기</button></div>`;
   } else {
     const a = manifest[l.asset];
     html += `<label>이미지</label><select id="pAsset">${Object.entries(manifest).map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.uploaded ? ' (내 이미지)' : ''}</option>`).join('')}</select>
@@ -485,6 +580,8 @@ function renderProps() {
     $('pChalk').onchange = e => change(() => { if (e.target.checked) l.chalk = true; else delete l.chalk; });
     $('pAlign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.align = v); };
     $('pValign').onclick = e => { const v = e.target.dataset.v; if (v) change(() => l.valign = v); };
+  } else if (l.type === 'guide') {
+    $('pReverse').onclick = () => change(() => setGuidePoints(l, guidePoints(l).reverse()));
   } else {
     $('pAsset').value = l.asset;
     $('pAsset').onchange = e => change(() => { const a = manifest[e.target.value]; l.asset = e.target.value; l.h = Math.round(l.w * a.h / a.w); });

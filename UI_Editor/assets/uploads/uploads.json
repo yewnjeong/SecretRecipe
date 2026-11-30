@@ -502,5 +502,33 @@
     "w": 1672,
     "h": 941,
     "file": "assets/uploads/up_7aefe0be55.png"
+  },
+  "up_6976d0af36": {
+    "kind": "image",
+    "label": "주석 2026-11-30 103725 copy",
+    "w": 121,
+    "h": 18,
+    "file": "assets/uploads/up_6976d0af36.png"
+  },
+  "up_dcff9f2a51": {
+    "kind": "image",
+    "label": "수정",
+    "w": 432,
+    "h": 1008,
+    "file": "assets/uploads/up_dcff9f2a51.png"
+  },
+  "up_e91927fad4": {
+    "kind": "image",
+    "label": "수정",
+    "w": 553,
+    "h": 1116,
+    "file": "assets/uploads/up_e91927fad4.png"
+  },
+  "up_8b32bea350": {
+    "kind": "image",
+    "label": "ㅇㅇㅇㅇㅇㅇ",
+    "w": 617,
+    "h": 1133,
+    "file": "assets/uploads/up_8b32bea350.png"
   }
 }

@@ -28,6 +28,7 @@ EDITOR = Path(__file__).resolve().parents[1]
 CUT = EDITOR / "assets" / "title_paint" / "cut"
 OUT = EDITOR / "assets" / "title_paint"
 FONT = EDITOR / "fonts" / "Gaegu-Bold.ttf"
+PENCIL_FONT = EDITOR / "fonts" / "Gaegu-Regular.ttf"  # the words on the scrolls
 W, H = 1280, 720
 S = W / 1672
 FPS = 15
@@ -230,15 +231,50 @@ def written(img, u, slant=0.18):
     return out
 
 
+def pencil_text(text, size, seed=3):
+    """Words written in pencil: thin hand lettering, each letter a little tilted and off the line,
+    graphite with paper grain showing through and a faint second pass of the pencil."""
+    rnd = random.Random(seed)
+    font = ImageFont.truetype(str(PENCIL_FONT), size)
+    pad = size // 2
+    width = round(font.getlength(text) * 1.08) + 2 * pad
+    mask = Image.new("L", (width, size * 2), 0)
+    x = pad
+    for ch in text:
+        adv = font.getlength(ch)
+        if ch.strip():
+            s = size * rnd.uniform(.94, 1.06)
+            f = ImageFont.truetype(str(PENCIL_FONT), round(s))
+            glyph = Image.new("L", (round(s * 1.6), round(s * 1.6)), 0)
+            ImageDraw.Draw(glyph).text((s * .3, s * .15), ch, font=f, fill=255, stroke_width=max(1, size // 55), stroke_fill=255)
+            glyph = glyph.rotate(rnd.uniform(-6, 6), Image.BICUBIC)
+            mask.paste(glyph, (round(x - s * .3), round(size * .25 + rnd.uniform(-.05, .05) * size)), glyph)
+        x += adv * rnd.uniform(1.0, 1.07)
+    a = np.array(mask, np.float32) / 255
+    # the pencil goes over it once more, a hair off
+    again = np.roll(np.roll(a, max(1, size // 45), axis=1), max(1, size // 60), axis=0)
+    a = np.clip(a + again * .35, 0, 1)
+    # graphite grain: fine noise dragged along the stroke direction, so the paper shows through
+    nrnd = np.random.default_rng(seed)
+    noise = nrnd.random(a.shape).astype(np.float32)
+    k = np.zeros((7, 7), np.float32)
+    cv2.line(k, (0, 5), (6, 1), 1.0)
+    noise = cv2.filter2D(noise, -1, k / k.sum())
+    noise = (noise - noise.min()) / (noise.max() - noise.min())
+    a = a * np.clip(.25 + noise * 1.0, 0, 1)
+    a = cv2.GaussianBlur(a, (0, 0), .6)
+    ys, xs = np.nonzero(a > .02)
+    a = a[max(0, ys.min() - 8):ys.max() + 9, max(0, xs.min() - 8):xs.max() + 9]
+    out = np.zeros((*a.shape, 4), np.uint8)
+    out[..., 0], out[..., 1], out[..., 2] = 74, 40, 22   # dark brown pencil
+    out[..., 3] = np.clip(a * 250, 0, 255).astype(np.uint8)
+    return Image.fromarray(out)
+
+
 def text_on_scroll(scroll, text, share, at=(.56, .5)):
-    """Scroll picture with the ink text drawn on it, plus the text alone (for the writing reveal)."""
+    """Scroll picture with the pencil text drawn on it, plus the text alone (for the writing reveal)."""
     size = round(scroll.width * share)
-    font = ImageFont.truetype(str(FONT), size)
-    box = font.getbbox(text)
-    tw, th = box[2] - box[0], box[3] - box[1]
-    ink = Image.new("RGBA", (tw + 20, th + 24))
-    ImageDraw.Draw(ink).text((10 - box[0], 12 - box[1]), text, font=font, fill=(92, 56, 34, 255),
-                             stroke_width=max(1, size // 40), stroke_fill=(92, 56, 34, 255))
+    ink = pencil_text(text, size)
     # sit the text in the middle of the flat part of the scroll (right of the rolled end)
     pos = (round(scroll.width * at[0] - ink.width / 2), round(scroll.height * at[1] - ink.height / 2))
     return ink, pos

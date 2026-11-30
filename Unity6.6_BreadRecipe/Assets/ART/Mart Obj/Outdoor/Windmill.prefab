@@ -1,0 +1,152 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3118758404626439144
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8413808654012474995}
+  m_Layer: 0
+  m_Name: Windmill
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8413808654012474995
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3118758404626439144}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2808389903121125409}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &2410515149185710026
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 8413808654012474995}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.010184437
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.002054751
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.025667056
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_Name
+      value: Windmill
+      objectReference: {fileID: 0}
+    - target: {fileID: 4899009532513530999, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      propertyPath: m_Name
+      value: Sail
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4899009532513530999, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7355327842601571016}
+    - targetCorrespondingSourceObject: {fileID: 896736730242297262, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2800700827759591482}
+  m_SourcePrefab: {fileID: 100100000, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+--- !u!4 &2808389903121125409 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+  m_PrefabInstance: {fileID: 2410515149185710026}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &3243162995371170404 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 896736730242297262, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+  m_PrefabInstance: {fileID: 2410515149185710026}
+  m_PrefabAsset: {fileID: 0}
+--- !u!64 &2800700827759591482
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3243162995371170404}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 6842881746301282880, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+--- !u!1 &7101923686039536573 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4899009532513530999, guid: 01461e9206dbfaf4f93b8de1484556b6, type: 3}
+  m_PrefabInstance: {fileID: 2410515149185710026}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7355327842601571016
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7101923686039536573}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32295231049aabf499992d98b633d199, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BreadPrototype.WindmillSpin
+  axis: {x: 0, y: 0, z: 1}
+  degreesPerSecond: 30

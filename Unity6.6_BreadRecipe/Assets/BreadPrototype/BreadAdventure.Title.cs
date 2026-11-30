@@ -1,54 +1,52 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace BreadPrototype
 {
-    // Title screen, a port of UI_Editor/title.html. Pictures and positions come from
-    // Resources/BakeUI/title (written by UI_Editor/tools/export_title_to_unity.py).
-    // "Picture" numbers are pixels of the 1672x941 title picture; "canvas" numbers are the 1280x720 UI canvas.
+    // Title screen, a live port of UI_Editor/tools/make_title_paint_gif.py:
+    // the logo is chalked onto the wall, the mailbox rattles and bursts open, letters and bread pour out,
+    // two scrolls fly up into the sky and "게임 시작" / "게임 방법" are written on them.
+    // Pictures, positions and the already-rolled random flights come from Resources/BakeUI/title_paint
+    // (written by UI_Editor/tools/export_title_paint_to_unity.py).
+    // "Picture" numbers are pixels of the 1672x941 painting; "frame" numbers are the 1280x720 UI canvas.
     public sealed partial class BreadAdventure
     {
-        [Serializable] private class TitlePiece { public string file, kind; public float x, y, w, h, rot, opacity = 1; public bool flip; public float[] pivot; }
-        [Serializable] private class TitleChalk { public string text, file, doodle; public float x, y, w, h; public float[] hit; }
-        [Serializable] private class TitleData
+        [Serializable] private class PaintLogo { public string[] files; public float x, y, w, rot, imgW, imgH; }
+        [Serializable] private class PaintBox { public string file; public float x, y, s, imgW, imgH; }
+        [Serializable] private class PaintScroll { public string file, text, ink; public float imgW, imgH, cx, cy, w, rot, inkX, inkY, inkW, inkH, inkRot; }
+        [Serializable] private class PaintItem { public string file; public float imgW, imgH, x, y, s, rot, start, dur, arc, spin, flutter, phase; }
+        [Serializable] private class PaintLeaf { public float y, speed, phase, t0, size; }
+        [Serializable] private class TitlePaint
         {
-            public float[] size, hinge;
-            public string background, grassMask, closedBackground; // closedBackground: mailbox painted out
-            public TitlePiece door, mouth, closed, logo, brush;
-            public TitlePiece[] items, extras;
-            public TitleChalk[] chalk;
+            public float[] size, write, rattle, scrollTimes, ink, mouth, pivot;
+            public float pop, length, cloudSpeed, windWhite, grassSway;
+            public PaintLogo logo;
+            public PaintBox closed, open;
+            public PaintScroll[] scrolls;
+            public PaintItem[] items;
+            public PaintLeaf[] leaves;
         }
-        private sealed class TitleShot { public TitlePiece it; public float start, dur, fromX, fromY, arc, spin, flutter, phase; }
 
-        // Timeline in seconds, same as the web page.
-        private const float TitleRattleFrom = .7f, TitleRattleTo = 1.55f, TitleDoorOffFrom = 1.55f, TitleDoorOffTo = 1.7f;
-        private const float TitleLidFrom = 1.66f, TitleLidTo = 2.05f, TitlePour = 1.8f, TitleGap = .035f;
-        private static readonly Vector2[] TitleWrite = { new(.25f, .85f), new(.97f, 1.6f) };
-        private const float TitleBrushOffFrom = 1.6f, TitleBrushOffTo = 1.95f;
-        private const float TitleLineSplit = .485f; // where the logo splits into its two painted lines
-        private static readonly Vector2 BrushTip = new(.12f, .86f); // bristle tip inside the brush picture
-
-        private TitleData titleData;
+        private TitlePaint titlePaint;
         private readonly Dictionary<string, Texture2D> titleArt = new();
-        private readonly List<TitleShot> titlePlan = new();
-        private Material titleGrass;
-        private Texture2D titlePuff;
-        private float titleStart, titleLogoAt;
+        private readonly Material[] titleInk = new Material[4]; // two logo strokes, two scroll words
+        private readonly float[] titleHover = new float[2];
+        private Material titleBg;
+        private Texture2D titlePuff, titleMist, titleLeaf;
+        private float titleStart;
         private bool titleHelp;
 
         private float TitleTime => Now - titleStart;
-        private float TitleSettledAt => titleLogoAt + .45f * (titleData?.chalk?.Length ?? 0) + .6f;
+        private float TitleSettledAt => titlePaint.ink[3] + .1f; // both words written
 
         // Shown once when the game starts; afterwards play goes on as it used to (naming or the intro).
         private void ShowTitle()
         {
-            var json = Resources.Load<TextAsset>("BakeUI/title/title");
+            var json = Resources.Load<TextAsset>("BakeUI/title_paint/title_paint");
             if (json == null) { LeaveTitle(); return; }
-            titleData = JsonUtility.FromJson<TitleData>(json.text);
-            MakeTitlePlan();
+            titlePaint = JsonUtility.FromJson<TitlePaint>(json.text);
             titleStart = Now;
             titleHelp = false;
             mode = ScreenMode.Title;
@@ -79,57 +77,6 @@ namespace BreadPrototype
             if (keys.enterKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame || keys.eKey.wasPressedThisFrame) LeaveTitle();
         }
 
-        // ---------- the pour ----------
-
-        private void MakeTitlePlan()
-        {
-            titlePlan.Clear();
-            uint seed = 7;
-            float hx = titleData.hinge[0], hy = titleData.hinge[1];
-            float spawnX = hx - 70, spawnY = hy - 60;
-            int Order(string kind) => kind == "letter" ? 0 : kind == "bread" ? 1 : 2;
-            var items = titleData.items.OrderBy(i => Order(i.kind)).ThenByDescending(i => i.x + i.w).ToList();
-            var crumbs = items.Where(i => i.kind == "crumb").ToList();
-            var seq = new List<TitlePiece>();
-            int n = 0;
-            foreach (var it in items.Where(i => i.kind != "crumb"))
-            {
-                seq.Add(it);
-                if (n++ % 2 == 1) { seq.AddRange(crumbs.Take(3)); crumbs.RemoveRange(0, Mathf.Min(3, crumbs.Count)); }
-            }
-            seq.AddRange(crumbs);
-            float start = TitlePour;
-            foreach (var it in seq)
-            {
-                float cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-                float dist = Vector2.Distance(new(cx, cy), new(spawnX, spawnY));
-                bool letter = it.kind == "letter", crumb = it.kind == "crumb";
-                var shot = new TitleShot
-                {
-                    it = it, start = start,
-                    dur = (crumb ? .36f : letter ? .72f : .5f) + dist / 4200 + Rand(ref seed) * .08f,
-                    fromX = spawnX + (Rand(ref seed) - .5f) * 30, fromY = spawnY + (Rand(ref seed) - .5f) * 30,
-                    arc = (crumb ? 80 : 140) + Rand(ref seed) * 120,
-                };
-                shot.spin = (Rand(ref seed) < .5f ? -1 : 1) * (letter ? .6f : crumb ? 3 : 1.4f) * Mathf.PI * (.6f + Rand(ref seed));
-                shot.flutter = letter ? 18 + Rand(ref seed) * 14 : 0;
-                shot.phase = Rand(ref seed) * 6.28f;
-                titlePlan.Add(shot);
-                start += crumb ? TitleGap * .45f : TitleGap * (letter ? 1.6f : 1.2f);
-            }
-            titleLogoAt = Mathf.Max(TitleBrushOffTo, titlePlan.Count > 0 ? titlePlan.Max(p => p.start + p.dur) : 0) + .1f;
-        }
-
-        // Same small random generator as the web page (mulberry32), so the pour looks the same.
-        private static float Rand(ref uint a)
-        {
-            a += 0x6D2B79F5;
-            uint t = (a ^ (a >> 15)) * (1 | a);
-            t = (t + ((t ^ (t >> 7)) * (61 | t))) ^ t;
-            return (float)((t ^ (t >> 14)) / 4294967296.0);
-        }
-
-        private static float EaseOutBack(float t) { const float c = 1.9f; return 1 + (c + 1) * Mathf.Pow(t - 1, 3) + c * Mathf.Pow(t - 1, 2); }
         private static float EaseOutCubic(float t) => 1 - Mathf.Pow(1 - t, 3);
         private static float EaseInOut(float u) => u < .5f ? 2 * u * u : 1 - Mathf.Pow(-2 * u + 2, 2) / 2;
 
@@ -144,46 +91,49 @@ namespace BreadPrototype
 
         private void DrawTitle(float scale, Vector2 padding)
         {
-            if (titleData == null) return;
+            if (titlePaint == null) return;
             float t = TitleTime;
-            Matrix4x4 canvas = GUI.matrix;
+            Matrix4x4 frame = GUI.matrix;
             // cover the letterbox too
             Fill(new Rect(-padding.x / scale, -padding.y / scale, Screen.width / scale, Screen.height / scale), new Color(.11f, .09f, .08f));
             DrawTitleBackground(t, scale, padding);
+            GUI.matrix = frame;
+            DrawTitleWind(t);
 
-            float k = CanvasWidth / titleData.size[0];
-            Matrix4x4 picture = canvas * Matrix4x4.Scale(new Vector3(k, k, 1));
-            DrawTitleMailbox(t, picture);
-            foreach (var shot in titlePlan) DrawTitleShot(shot, t, picture);
-            GUI.matrix = canvas;
-            DrawTitleLogo(t, canvas);
-            DrawTitleChalk(t, canvas);
-            GUI.matrix = canvas;
+            Matrix4x4 pic = frame * Matrix4x4.Scale(new Vector3(CanvasWidth / titlePaint.size[0], CanvasWidth / titlePaint.size[0], 1));
+            DrawTitleLogo(t, pic);
+            DrawTitleLeaves(t, pic);
+            DrawTitleMailbox(t, pic);
+            DrawTitlePuff(t, pic);
+            foreach (PaintItem it in titlePaint.items) DrawTitleItem(it, t, pic);
+            for (int i = 0; i < titlePaint.scrolls.Length; i++) DrawTitleScroll(i, t, pic);
+            GUI.matrix = frame;
             GUI.color = Color.white;
             if (titleHelp) DrawTitleHelp();
         }
 
         private void DrawTitleBackground(float t, float scale, Vector2 padding)
         {
-            // while the closed mailbox is up, the background has no mailbox, so the open one can't peek out
-            Texture2D bg = TitleArt(t < TitleDoorOffFrom && !string.IsNullOrEmpty(titleData.closedBackground) ? titleData.closedBackground : titleData.background);
+            Texture2D bg = TitleArt("BakeUI/title_paint/bg");
             if (bg == null) return;
-            if (titleGrass == null)
+            if (titleBg == null)
             {
-                Shader shader = Shader.Find("Hidden/BreadPrototype/TitleGrass");
-                if (shader != null) titleGrass = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                Shader shader = Shader.Find("Hidden/BreadPrototype/TitlePaintBg");
+                if (shader != null) titleBg = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
             }
-            if (titleGrass == null) { GUI.DrawTexture(new Rect(0, 0, CanvasWidth, CanvasHeight), bg); return; }
-            titleGrass.SetTexture("_Mask", TitleArt(titleData.grassMask));
-            titleGrass.SetFloat("_T", t);
-            titleGrass.SetFloat("_Wind", 1);
-            Matrix4x4 keep = GUI.matrix;
+            if (titleBg == null) { GUI.DrawTexture(new Rect(0, 0, CanvasWidth, CanvasHeight), bg); return; }
+            Texture2D sky = TitleArt("BakeUI/title_paint/sky");
+            if (sky != null) sky.wrapMode = TextureWrapMode.Mirror; // the clouds keep sliding left past the edge
+            titleBg.SetTexture("_Sky", sky);
+            titleBg.SetTexture("_Mask", TitleArt("BakeUI/title_paint/mask"));
+            titleBg.SetFloat("_T", t);
+            titleBg.SetFloat("_CloudSpeed", titlePaint.cloudSpeed);
+            titleBg.SetFloat("_Sway", titlePaint.grassSway);
             GUI.matrix = Matrix4x4.identity;
-            Graphics.DrawTexture(new Rect(padding.x, padding.y, CanvasWidth * scale, CanvasHeight * scale), bg, titleGrass);
-            GUI.matrix = keep;
+            Graphics.DrawTexture(new Rect(padding.x, padding.y, CanvasWidth * scale, CanvasHeight * scale), bg, titleBg);
         }
 
-        // Draws a picture-space rect with the origin moved to (px, py), turned and scaled there.
+        // Draws a rect around the origin moved to (px, py), turned and scaled there.
         private static void DrawAt(Matrix4x4 space, Texture2D tex, float px, float py, float radians, float sx, float sy, Rect local, float alpha = 1)
         {
             if (tex == null || alpha <= 0) return;
@@ -192,63 +142,271 @@ namespace BreadPrototype
             GUI.DrawTexture(local, tex);
         }
 
+        // A picture of imgW x imgH drawn at scale s, centred on picture point (cx, cy) and turned by rot degrees.
+        private static void Paste(Matrix4x4 pic, Texture2D tex, float imgW, float imgH, float cx, float cy, float s, float rot, float sx = 1, float sy = 1)
+            => DrawAt(pic, tex, cx, cy, rot * Mathf.Deg2Rad, s * sx, s * sy, new Rect(-imgW / 2, -imgH / 2, imgW, imgH));
+
+        // Written from the left up to share u, with a slanted soft edge, in the current GUI.matrix.
+        private void DrawWritten(int slot, Texture2D tex, Rect rect, float u, float slant)
+        {
+            if (tex == null || u <= 0) return;
+            if (titleInk[slot] == null)
+            {
+                Shader shader = Shader.Find("Hidden/BreadPrototype/TitleReveal");
+                if (shader == null) { GUI.color = Color.white; GUI.DrawTexture(rect, tex); return; }
+                titleInk[slot] = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            Material m = titleInk[slot];
+            m.SetFloat("_Edge", u >= 1 ? 2 : u * (1 + slant) - slant);
+            m.SetFloat("_Slant", slant);
+            m.SetFloat("_Soft", 8f / tex.width);
+            m.SetFloat("_Alpha", 1);
+            Graphics.DrawTexture(rect, tex, m);
+        }
+
+        // ---------- the chalk logo ----------
+
+        private void DrawTitleLogo(float t, Matrix4x4 pic)
+        {
+            PaintLogo L = titlePaint.logo;
+            float[] w = titlePaint.write;
+            float p0 = EaseInOut(Mathf.Clamp01((t - w[0]) / (w[1] - w[0]))), p1 = EaseInOut(Mathf.Clamp01((t - w[2]) / (w[3] - w[2])));
+            if (p0 <= 0) return;
+            float s = L.w / L.imgW, cx = L.x + L.imgW * s / 2, cy = L.y + L.imgH * s / 2;
+            GUI.matrix = pic * Matrix4x4.TRS(new Vector3(cx, cy, 0), Quaternion.Euler(0, 0, L.rot), new Vector3(s, s, 1));
+            var rect = new Rect(-L.imgW / 2, -L.imgH / 2, L.imgW, L.imgH);
+            DrawWritten(0, TitleArt(L.files[0]), rect, p0, .18f);
+            DrawWritten(1, TitleArt(L.files[1]), rect, p1, .18f);
+
+            // chalk dust at the writing tip
+            for (int line = 0; line < 2; line++)
+            {
+                if (t <= w[line * 2] || t >= w[line * 2 + 1]) continue;
+                float u = line == 0 ? p0 : p1;
+                float tx = L.x + L.w * (u * 1.1f - .05f) - cx;
+                float ty = L.y + L.imgH * s * (line == 0 ? .28f : .7f) + Mathf.Sin(t * 40) * 18 - cy;
+                float a = L.rot * Mathf.Deg2Rad;
+                float x = cx + tx * Mathf.Cos(a) - ty * Mathf.Sin(a), y = cy + tx * Mathf.Sin(a) + ty * Mathf.Cos(a);
+                var rnd = new System.Random((int)(t * 100));
+                GUI.matrix = pic;
+                for (int k = 0; k < 10; k++)
+                {
+                    float dx = Gauss(rnd, 0, 14), dy = Gauss(rnd, 8, 12), r = (1 + (float)rnd.NextDouble() * 1.6f) / (CanvasWidth / titlePaint.size[0]);
+                    GUI.color = new Color(1, .99f, .94f, (120 + rnd.Next(111)) / 255f);
+                    GUI.DrawTexture(new Rect(x + dx - r, y + dy - r, r * 2, r * 2), Puff);
+                }
+            }
+        }
+
+        private static float Gauss(System.Random rnd, float mean, float sigma)
+            => mean + sigma * Mathf.Sqrt(-2 * Mathf.Log(1 - (float)rnd.NextDouble())) * Mathf.Cos(2 * Mathf.PI * (float)rnd.NextDouble());
+
+        // ---------- the mailbox ----------
+
         private void DrawTitleMailbox(float t, Matrix4x4 pic)
         {
-            float hx = titleData.hinge[0], hy = titleData.hinge[1];
-            TitlePiece closed = titleData.closed;
-            bool hasClosed = closed != null && !string.IsNullOrEmpty(closed.file);
-            float rattle = 0, lift = 0;
-            if (t > TitleRattleFrom && t < TitleRattleTo)
+            if (t < titlePaint.pop)
             {
-                float u = (t - TitleRattleFrom) / (TitleRattleTo - TitleRattleFrom);
-                rattle = Mathf.Sin(u * Mathf.PI * 7) * Mathf.Sin(u * Mathf.PI);
-            }
-            if (hasClosed && t < TitleDoorOffTo)
-            {
-                // the closed mailbox hops and rattles, then is swapped for the open one behind a puff of dust
-                float px = closed.pivot[0], py = closed.pivot[1], sx = 1, sy = 1, alpha = 1;
-                lift = Mathf.Abs(rattle) * 5;
-                if (t >= TitleDoorOffFrom)
+                float rot = 0, lift = 0;
+                float[] r = titlePaint.rattle;
+                if (t > r[0] && t < r[1])
                 {
-                    float u = Mathf.Clamp01((t - TitleDoorOffFrom) / (TitleDoorOffTo - TitleDoorOffFrom));
-                    sx = 1 + .05f * Mathf.Sin(u * Mathf.PI); sy = 1 - .05f * Mathf.Sin(u * Mathf.PI); alpha = 1 - u;
+                    float u = (t - r[0]) / (r[1] - r[0]);
+                    float pulse = Mathf.Sin(u * Mathf.PI * 8) * Mathf.Sin(u * Mathf.PI);
+                    rot = pulse * 2.2f; lift = Mathf.Abs(pulse) * 7;
                 }
-                DrawAt(pic, TitleArt(closed.file), px, py, rattle * .012f, sx, sy, new Rect(closed.x - px, closed.y - py - lift, closed.w, closed.h), alpha);
+                DrawRocking(pic, titlePaint.closed, rot, lift, 1, 1);
             }
-            else if (!hasClosed && t < TitleDoorOffTo)
+            else
             {
-                TitlePiece d = titleData.door;
-                float sy = t >= TitleDoorOffFrom ? 1 - EaseOutCubic(Mathf.Clamp01((t - TitleDoorOffFrom) / (TitleDoorOffTo - TitleDoorOffFrom))) : 1;
-                DrawAt(pic, TitleArt(d.file), hx, hy, rattle * .06f, 1, Mathf.Max(sy, .001f), new Rect(d.x - hx, d.y - hy - Mathf.Abs(rattle) * 4, d.w, d.h));
+                float u = Mathf.Clamp01((t - titlePaint.pop) / .35f), squash = Mathf.Sin(u * Mathf.PI) * (1 - u) * .12f;
+                DrawRocking(pic, titlePaint.open, 0, 0, 1 + squash, 1 - squash);
             }
-            if (t >= TitleLidFrom)
-            {
-                TitlePiece m = titleData.mouth;
-                float s = EaseOutBack(Mathf.Clamp01((t - TitleLidFrom) / (TitleLidTo - TitleLidFrom)));
-                DrawAt(pic, TitleArt(m.file), hx, hy, 0, .55f + .45f * s, Mathf.Max(s, .001f), new Rect(m.x - hx, m.y - hy, m.w, m.h));
-            }
-            if (hasClosed && t >= TitleDoorOffFrom - .05f && t < TitleDoorOffFrom + .6f) DrawTitlePuff(t - TitleDoorOffFrom + .05f, pic);
         }
 
-        // Dust puff at the mailbox mouth: soft cream circles that swell and fade.
-        private void DrawTitlePuff(float u, Matrix4x4 pic)
+        // The mailbox rocks around the bottom of its post.
+        private void DrawRocking(Matrix4x4 pic, PaintBox box, float rot, float lift, float sx, float sy)
         {
-            if (titlePuff == null) titlePuff = SoftDisc(64);
-            float hx = titleData.hinge[0], hy = titleData.hinge[1];
-            uint seed = 11;
-            float alpha = .85f * (1 - Mathf.Clamp01((u - .15f) / .45f));
+            float cx = box.x + box.imgW * box.s / 2, cy = box.y + box.imgH * box.s / 2;
+            float px = titlePaint.pivot[0], py = titlePaint.pivot[1], a = rot * Mathf.Deg2Rad;
+            float dx = cx - px, dy = (cy - py) * sy;
+            Paste(pic, TitleArt(box.file), box.imgW, box.imgH,
+                px + dx * Mathf.Cos(a) - dy * Mathf.Sin(a), py + dx * Mathf.Sin(a) + dy * Mathf.Cos(a) - lift, box.s, rot, sx, sy);
+        }
+
+        private Texture2D Puff => titlePuff != null ? titlePuff : titlePuff = SoftDisc(64, false);
+
+        // Dust puff at the mailbox mouth: cream circles that swell and fade.
+        private void DrawTitlePuff(float t, Matrix4x4 pic)
+        {
+            float u = t - titlePaint.pop;
+            if (u <= -.02f || u >= .7f) return;
+            var rnd = new System.Random(11);
+            float mx = titlePaint.mouth[0], my = titlePaint.mouth[1];
             GUI.matrix = pic;
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 16; i++)
             {
-                float a = Rand(ref seed) * Mathf.PI * 2, d = (40 + Rand(ref seed) * 90) * EaseOutCubic(Mathf.Min(1, u / .45f));
-                float x = hx - 60 + Mathf.Cos(a) * d * 1.3f, y = hy - 90 + Mathf.Sin(a) * d * .8f;
-                float r = (26 + Rand(ref seed) * 30) * (.5f + .8f * EaseOutCubic(Mathf.Min(1, u / .3f)));
-                GUI.color = new Color(1, .965f, .9f, alpha);
-                GUI.DrawTexture(new Rect(x - r, y - r, r * 2, r * 2), titlePuff);
+                float ang = (float)rnd.NextDouble() * Mathf.PI * 2, dist = (40 + (float)rnd.NextDouble() * 110) * EaseOutCubic(Mathf.Clamp01(u / .45f));
+                float x = mx + 20 + Mathf.Cos(ang) * dist * 1.3f, y = my - 70 + Mathf.Sin(ang) * dist * .8f;
+                float r = (24 + (float)rnd.NextDouble() * 30) * (.5f + .8f * EaseOutCubic(Mathf.Clamp01(u / .3f)));
+                GUI.color = new Color(1, .973f, .92f, .86f * (1 - Mathf.Clamp01((u - .15f) / .5f)));
+                GUI.DrawTexture(new Rect(x - r, y - r, r * 2, r * 2), Puff);
             }
         }
 
-        private static Texture2D SoftDisc(int size)
+        // ---------- the pour ----------
+
+        private void DrawTitleItem(PaintItem it, float t, Matrix4x4 pic)
+        {
+            if (t < it.start) return;
+            Texture2D tex = TitleArt(it.file);
+            float u = Mathf.Clamp01((t - it.start) / it.dur);
+            if (u < 1)
+            {
+                float mx = titlePaint.mouth[0], my = titlePaint.mouth[1], ux = EaseOutCubic(u) * .35f + u * .65f;
+                float x = mx + (it.x - mx) * ux + Mathf.Sin(u * 9 + it.phase) * it.flutter * (1 - u);
+                float y = my + (it.y - my) * u - it.arc * 4 * u * (1 - u);
+                float grow = .35f + .65f * EaseOutCubic(Mathf.Min(1, u * 1.6f));
+                Paste(pic, tex, it.imgW, it.imgH, x, y, it.s * grow, it.rot + it.spin * (1 - EaseOutCubic(u)));
+            }
+            else
+            {
+                // landing squash
+                float v = Mathf.Clamp01((t - it.start - it.dur) / .22f), b = Mathf.Sin(v * Mathf.PI) * (1 - v) * .18f;
+                Paste(pic, tex, it.imgW, it.imgH, it.x, it.y + b * 10, it.s, it.rot, 1 + b, 1 - b);
+            }
+        }
+
+        // ---------- the scrolls: the menu ----------
+
+        // "게임 시작" starts the game, "게임 방법" opens the controls page.
+        private void DrawTitleScroll(int i, float t, Matrix4x4 pic)
+        {
+            PaintScroll sc = titlePaint.scrolls[i];
+            float t0 = titlePaint.scrollTimes[i * 2], t1 = titlePaint.scrollTimes[i * 2 + 1];
+            if (t < t0) return;
+            Texture2D tex = TitleArt(sc.file);
+            float s = sc.w / sc.imgW, u = Mathf.Clamp01((t - t0) / (t1 - t0));
+            if (u < 1)
+            {
+                // out of the mouth, a loop up over the wall, then drifting left into place
+                float e = EaseInOut(u);
+                Vector2 p0 = new(titlePaint.mouth[0] - 30, titlePaint.mouth[1] - 40), p1 = new(1120 - i * 60, 40 + i * 30);
+                Vector2 p2 = new(sc.cx + 260, sc.cy - 120), p3 = new(sc.cx, sc.cy);
+                Vector2 p = (1 - e) * (1 - e) * (1 - e) * p0 + 3 * (1 - e) * (1 - e) * e * p1 + 3 * (1 - e) * e * e * p2 + e * e * e * p3;
+                p.y += Mathf.Sin(u * 14 + i) * 14 * (1 - u);
+                float flip = Mathf.Abs(Mathf.Cos(u * Mathf.PI * 5 + i)); // paper turning over in the wind
+                float sy = .25f + .75f * (u < .8f ? flip : Mathf.Max(flip, (u - .8f) / .2f));
+                float rot = sc.rot + Mathf.Sin(u * 9 + i * 2) * 28 * (1 - u);
+                Paste(pic, tex, sc.imgW, sc.imgH, p.x, p.y, s * (.2f + .8f * EaseOutCubic(Mathf.Min(1, u * 1.4f))), rot, 1, sy);
+                return;
+            }
+
+            float k = t - t1;
+            float bob = Mathf.Sin(k * 1.7f + i * 1.3f) * 7, turn = sc.rot + Mathf.Sin(k * 1.3f + i) * 1.6f;
+            float settle = Mathf.Sin(Mathf.Clamp01(k / .5f) * Mathf.PI) * (1 - Mathf.Clamp01(k / .5f)) * .06f;
+            float cx = sc.cx, cy = sc.cy + bob;
+
+            // pointer in the scroll's own picture pixels, to click the words
+            bool ready = !titleHelp && t >= TitleSettledAt;
+            Vector2 local = Vector2.negativeInfinity;
+            if (ready)
+            {
+                float a = -turn * Mathf.Deg2Rad, dx = pointer.x * titlePaint.size[0] / CanvasWidth - cx, dy = pointer.y * titlePaint.size[0] / CanvasWidth - cy;
+                local = new Vector2((dx * Mathf.Cos(a) - dy * Mathf.Sin(a)) / s + sc.imgW / 2, (dx * Mathf.Sin(a) + dy * Mathf.Cos(a)) / s + sc.imgH / 2);
+            }
+            bool hovered = local.x > sc.imgW * .05f && local.x < sc.imgW * .97f && local.y > sc.imgH * .08f && local.y < sc.imgH * .92f;
+            titleHover[i] = Mathf.MoveTowards(titleHover[i], hovered ? 1 : 0, Time.unscaledDeltaTime * 6);
+            float grow = 1 + .05f * EaseOutCubic(titleHover[i]);
+
+            Matrix4x4 scroll = pic * Matrix4x4.TRS(new Vector3(cx, cy, 0), Quaternion.Euler(0, 0, turn),
+                new Vector3(s * grow * (1 + settle), s * grow * (1 - settle), 1));
+            GUI.matrix = scroll;
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(-sc.imgW / 2, -sc.imgH / 2, sc.imgW, sc.imgH), tex);
+
+            float iu = Mathf.Clamp01((t - titlePaint.ink[i * 2]) / (titlePaint.ink[i * 2 + 1] - titlePaint.ink[i * 2]));
+            if (iu > 0)
+            {
+                float ix = sc.inkX + sc.inkW / 2 - sc.imgW / 2, iy = sc.inkY + sc.inkH / 2 - sc.imgH / 2;
+                GUI.matrix = scroll * Matrix4x4.TRS(new Vector3(ix, iy, 0), Quaternion.Euler(0, 0, sc.inkRot), Vector3.one);
+                DrawWritten(2 + i, TitleArt(sc.ink), new Rect(-sc.inkW / 2, -sc.inkH / 2, sc.inkW, sc.inkH), EaseInOut(iu), .05f);
+            }
+
+            // a stable rect stands for this scroll in Clicked's press/release check
+            if (ready && Clicked(new Rect(-1000 - i, 0, 1, 1), hovered))
+            {
+                if (sc.text.Contains("방법")) titleHelp = true;
+                else LeaveTitle();
+            }
+        }
+
+        // ---------- wind and leaves ----------
+
+        // Soft, misty wind streaks sweeping right to left across the sky now and then (frame pixels).
+        private static readonly Vector4[] TitleGusts = { new(3.4f, .2f, 150, 34), new(4.1f, 1.9f, 300, 40), new(3.8f, 3.1f, 430, 30) };
+
+        private void DrawTitleWind(float t)
+        {
+            if (titleMist == null) titleMist = SoftDisc(64, true);
+            const int n = 48;
+            var pts = new Vector2[n];
+            for (int k = 0; k < TitleGusts.Length; k++)
+            {
+                Vector4 gst = TitleGusts[k];
+                if (t < gst.y) continue;
+                float u = Mathf.Repeat(t - gst.y, gst.x) / 2.4f;
+                if (u > 1) continue;
+                float head = 1000 - u * 1250, fade = Mathf.Sin(u * Mathf.PI);
+                for (int i = 0; i < n; i++)
+                {
+                    float x = head + i * 8, y = gst.z + Mathf.Sin(x * .009f + k + t * .8f) * gst.w;
+                    if (i < 8) // curl at the leading end
+                    {
+                        float a = (8 - i) / 8f * Mathf.PI * .9f;
+                        y -= Mathf.Sin(a) * 16; x -= (1 - Mathf.Cos(a)) * 10;
+                    }
+                    pts[i] = new Vector2(x, y);
+                }
+                // strongest just behind the head, fading out to nothing along the tail
+                for (int j = 0; j < n - 1; j++)
+                {
+                    float s = (j + .5f) / (n - 1);
+                    float env = Mathf.Clamp01(s < .3f ? Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Min(1, s * 1.6f)), .6f) * Mathf.Pow(1 - s, .7f) : Mathf.Pow(1 - s, 1.2f) * 1.25f);
+                    Vector2 c = (pts[j] + pts[j + 1]) / 2;
+                    MistDot(c, 10 + 18 * env + 18, .6f * fade * env * titlePaint.windWhite);
+                    MistDot(c, 2 + 4 * env + 5, .6f * fade * env * titlePaint.windWhite);
+                }
+            }
+        }
+
+        // One dab of a streak; dabs sit 8px apart and overlap, so each is fainter than the streak it builds.
+        private void MistDot(Vector2 c, float size, float alpha)
+        {
+            if (alpha <= .002f) return;
+            float overlaps = Mathf.Max(1, size / 8 * .6f);
+            GUI.color = new Color(236 / 255f, 246 / 255f, 1, 1 - Mathf.Pow(1 - Mathf.Min(alpha, .99f), 1 / overlaps));
+            GUI.DrawTexture(new Rect(c.x - size / 2, c.y - size / 2, size, size), titleMist);
+        }
+
+        // A few green leaves riding the wind from right to left (picture pixels).
+        private void DrawTitleLeaves(float t, Matrix4x4 pic)
+        {
+            if (titleLeaf == null) titleLeaf = LeafShape();
+            foreach (PaintLeaf lf in titlePaint.leaves)
+            {
+                float k = Mathf.Repeat(t - lf.t0, titlePaint.length), x = 1700 - k * lf.speed;
+                if (x < -40) continue;
+                float y = lf.y + Mathf.Sin(k * 2 + lf.phase) * 30 + k * 12, r = lf.size;
+                GUI.matrix = pic * Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.Euler(0, 0, (k * 3 + lf.phase) * Mathf.Rad2Deg), Vector3.one);
+                GUI.color = new Color(176 / 255f, 214 / 255f, 96 / 255f, 230 / 255f);
+                GUI.DrawTexture(new Rect(-1.6f * r, -.6f * r, 3.2f * r, 1.2f * r), titleLeaf);
+            }
+        }
+
+        // ---------- generated shapes ----------
+
+        private static Texture2D SoftDisc(int size, bool misty)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             var pixels = new Color32[size * size];
@@ -257,164 +415,38 @@ namespace BreadPrototype
                 for (int x = 0; x < size; x++)
                 {
                     float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
-                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01((1 - d) * size / 4f)));
+                    float a = misty ? Mathf.Exp(-d * d * 4) * Mathf.Clamp01((1 - d) * 4) : Mathf.Clamp01((1 - d) * size / 10f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * a));
                 }
             tex.SetPixels32(pixels);
             tex.Apply();
             return tex;
         }
 
-        private void DrawTitleShot(TitleShot p, float t, Matrix4x4 pic)
+        // A diamond: pointed at both ends, widest in the middle.
+        private static Texture2D LeafShape()
         {
-            if (t < p.start) return;
-            TitlePiece it = p.it;
-            float u = Mathf.Clamp01((t - p.start) / p.dur);
-            float cx = it.x + it.w / 2, cy = it.y + it.h / 2, x, y, rot, sx = 1, sy = 1;
-            if (u < 1)
-            {
-                float ux = EaseOutCubic(u) * .35f + u * .65f;
-                x = p.fromX + (cx - p.fromX) * ux + Mathf.Sin(u * 9 + p.phase) * p.flutter * (1 - u);
-                y = p.fromY + (cy - p.fromY) * u - p.arc * 4 * u * (1 - u);
-                rot = p.spin * (1 - EaseOutCubic(u)) + (p.flutter > 0 ? Mathf.Sin(u * 11 + p.phase) * .35f * (1 - u) : 0);
-                sx = sy = .35f + .65f * EaseOutCubic(Mathf.Min(1, u * 1.6f));
-            }
-            else
-            {
-                // landing squash
-                float v = Mathf.Clamp01((t - p.start - p.dur) / .22f);
-                float b = Mathf.Sin(v * Mathf.PI) * (1 - v) * (it.kind == "crumb" ? .1f : .2f);
-                x = cx; y = cy + b * it.h * .25f; rot = 0; sx = 1 + b; sy = 1 - b;
-            }
-            DrawAt(pic, TitleArt(it.file), x, y + it.h / 2, rot, sx, sy, new Rect(-it.w / 2, -it.h, it.w, it.h));
-        }
-
-        // Reveals a band of a picture from the left with a soft edge; edge is the share revealed (can go past 0..1).
-        private static void Wipe(Texture2D tex, Rect rect, float v0, float v1, float edge, float soft, float alpha)
-        {
-            if (tex == null || edge <= 0) return;
-            float solid = Mathf.Clamp01(edge);
-            GUI.color = new Color(1, 1, 1, alpha);
-            if (solid > 0)
-                GUI.DrawTextureWithTexCoords(new Rect(rect.x, rect.y, rect.width * solid, rect.height), tex, new Rect(0, v0, solid, v1 - v0));
-            const int strips = 6;
-            for (int i = 0; i < strips; i++)
-            {
-                float a = edge + soft * i / strips, b = edge + soft * (i + 1) / strips;
-                if (a >= 1) break;
-                b = Mathf.Min(b, 1);
-                if (b <= 0) continue;
-                a = Mathf.Max(a, 0);
-                GUI.color = new Color(1, 1, 1, alpha * (1 - (i + .5f) / strips));
-                GUI.DrawTextureWithTexCoords(new Rect(rect.x + rect.width * a, rect.y, rect.width * (b - a), rect.height), tex, new Rect(a, v0, b - a, v1 - v0));
-            }
-        }
-
-        // The logo is painted on with the brush: top line, then bottom line. Other pictures drop in afterwards.
-        private void DrawTitleLogo(float t, Matrix4x4 canvas)
-        {
-            TitlePiece L = titleData.logo;
-            if (L != null && !string.IsNullOrEmpty(L.file))
-            {
-                Texture2D logo = TitleArt(L.file);
-                GUI.matrix = canvas;
-                Rect r = new(L.x, L.y, L.w, L.h);
-                float p0 = EaseInOut(Mathf.Clamp01((t - TitleWrite[0].x) / (TitleWrite[0].y - TitleWrite[0].x)));
-                float p1 = EaseInOut(Mathf.Clamp01((t - TitleWrite[1].x) / (TitleWrite[1].y - TitleWrite[1].x)));
-                float split = r.height * TitleLineSplit;
-                Wipe(logo, new Rect(r.x, r.y, r.width, split), 1 - TitleLineSplit, 1, p0 * 1.12f - .08f, .07f, L.opacity);
-                Wipe(logo, new Rect(r.x, r.y + split, r.width, r.height - split), 0, 1 - TitleLineSplit, p1 * 1.12f - .08f, .07f, L.opacity);
-                DrawTitleBrush(t, canvas, L, p0, p1);
-            }
-            if (titleData.extras == null) return;
-            for (int n = 0; n < titleData.extras.Length; n++)
-            {
-                TitlePiece e = titleData.extras[n];
-                float u = Mathf.Clamp01((t - titleLogoAt - n * .05f) / .7f);
-                float s = .3f + .7f * EaseOutBack(u), y = (1 - EaseOutCubic(u)) * -260;
-                DrawAt(canvas, TitleArt(e.file), e.x + e.w / 2, e.y + e.h / 2 + y, e.rot * Mathf.Deg2Rad, s * (e.flip ? -1 : 1), s,
-                    new Rect(-e.w / 2, -e.h / 2, e.w, e.h), e.opacity * Mathf.Min(1, u * 3));
-            }
-        }
-
-        private void DrawTitleBrush(float t, Matrix4x4 canvas, TitlePiece L, float p0, float p1)
-        {
-            TitlePiece B = titleData.brush;
-            if (B == null || string.IsNullOrEmpty(B.file) || t >= TitleBrushOffTo) return;
-            Vector2 TipAt(int line, float u) => new(
-                L.x + L.w * (u * 1.12f - .08f),
-                L.y + L.h * (line == 1 ? .5f + (1 - TitleLineSplit) / 2 : TitleLineSplit / 2) + Mathf.Sin(u * Mathf.PI * 9) * L.h * .11f);
-            Vector2 at;
-            float rot = 0, alpha = 1;
-            float line0End = TitleWrite[0].y, line1Start = TitleWrite[1].x;
-            if (t < line1Start)
-            {
-                at = TipAt(0, p0);
-                if (t > line0End)
+            const int w = 64, h = 24;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            var pixels = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
                 {
-                    // quick hop back to the start of the second line
-                    float u = EaseInOut(Mathf.Clamp01((t - line0End) / (line1Start - line0End)));
-                    Vector2 to = TipAt(1, 0);
-                    at = Vector2.Lerp(at, to, u) - new Vector2(0, Mathf.Sin(u * Mathf.PI) * 40);
+                    float d = Mathf.Abs((x + .5f) / w * 2 - 1) + Mathf.Abs((y + .5f) / h * 2 - 1);
+                    pixels[y * w + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01((1 - d) * 10)));
                 }
-                alpha = Mathf.Clamp01((t - TitleWrite[0].x + .15f) / .15f);
-            }
-            else if (t < TitleBrushOffFrom) at = TipAt(1, p1);
-            else
-            {
-                // done: a last flick up and to the right, fading out
-                float u = Mathf.Clamp01((t - TitleBrushOffFrom) / (TitleBrushOffTo - TitleBrushOffFrom)), e = EaseOutCubic(u);
-                at = TipAt(1, 1) + new Vector2(90 * e, -110 * e); rot = 35 * e; alpha = 1 - u;
-            }
-            if (t < TitleBrushOffFrom) rot = Mathf.Sin(t * 30) * 6 - 8; // the brush wiggles while painting
-            DrawAt(canvas, TitleArt(B.file), at.x, at.y, (B.rot + rot) * Mathf.Deg2Rad, 1, 1,
-                new Rect(-B.w * BrushTip.x, -B.h * BrushTip.y, B.w, B.h), alpha * B.opacity);
-        }
-
-        // Chalk words on the bricks, scribbled on one after another; then their circle/underline.
-        // "시작하기" starts the game, "게임 방법" opens the controls page.
-        private void DrawTitleChalk(float t, Matrix4x4 canvas)
-        {
-            if (titleData.chalk == null) return;
-            GUI.matrix = canvas;
-            for (int i = 0; i < titleData.chalk.Length; i++)
-            {
-                TitleChalk c = titleData.chalk[i];
-                float start = titleLogoAt + i * .45f;
-                float u = Mathf.Clamp01((t - start) / .45f), d = Mathf.Clamp01((t - start - .4f) / .5f);
-                Rect r = new(c.x, c.y, c.w, c.h);
-                Rect hit = c.hit is { Length: 4 } ? new Rect(c.hit[0], c.hit[1], c.hit[2], c.hit[3]) : r;
-                bool ready = !titleHelp && t >= TitleSettledAt;
-                bool hovered = ready && hit.Contains(pointer);
-                if (hovered)
-                {
-                    // a soft glow behind the words
-                    GUI.color = new Color(1, .95f, .8f, .35f);
-                    GUI.DrawTexture(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), TitleArt(c.file));
-                }
-                Wipe(TitleArt(c.file), r, 0, 1, u * 1.15f - .08f, .08f, .93f);
-                if (d > 0) Wipe(TitleArt(c.doodle), r, 0, 1, EaseInOut(d) * 1.1f, .06f, .93f);
-                if (ready && Clicked(hit, hovered))
-                {
-                    if (c.text.Contains("방법")) titleHelp = true;
-                    else { LeaveTitle(); return; }
-                }
-            }
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            return tex;
         }
 
         private void DrawTitleHelp()
         {
             if (menuHeading == null) SetupMenuStyles();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
-            Art("menu_restart", new Rect(370, 103, 541, 516));
-            GUI.Label(new Rect(468, 178, 332, 44), "게임 방법", menuHeading);
-            for (int i = 0; i < HelpLines.Length; i++)
-            {
-                float y = 246 + i * 33;
-                GUI.Label(new Rect(420, y, 170, 30), HelpLines[i].key, helpKey);
-                GUI.Label(new Rect(612, y, 260, 30), HelpLines[i].what, helpText);
-            }
-            if (TapeButton(new Rect(436, 492, 160, 52), new Rect(448, 503, 135, 29), "돌아가기")) titleHelp = false;
-            else if (TapeButton(new Rect(698, 492, 164, 52), new Rect(710, 503, 140, 31), "시작하기")) LeaveTitle();
+            int pick = DrawHelpPage("게임 시작");
+            if (pick == 1) titleHelp = false;
+            else if (pick == 2) LeaveTitle();
         }
     }
 }

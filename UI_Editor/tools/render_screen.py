@@ -6,6 +6,7 @@ space_key defaults to the base space (the first one). Other spaces use their own
 when they have one, and the base screen otherwise - the same way the editor shows them.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -65,11 +66,14 @@ def render(key: str, out: Path, space_key: str | None = None) -> None:
     draw = ImageDraw.Draw(canvas)
     # A screen that stays visible underneath (e.g. the HUD during dialogue), minus its explore-only parts.
     under = next((s for s in screens if s["key"] == screen.get("underlay") and s is not screen), None)
-    layers = [l for l in (under["layers"] if under else []) if not l.get("exploreOnly")] + screen["layers"]
+    layers = [active_tab(l, under, screen.get("activeTab")) for l in (under["layers"] if under else []) if not l.get("exploreOnly")] + screen["layers"]
     for layer in layers:
         if layer.get("hidden"):
             continue
         x, y, w, h = (round(layer[k]) for k in ("x", "y", "w", "h"))
+        if layer["type"] == "guide":
+            draw_guide(draw, layer)
+            continue
         if layer["type"] == "image":
             sprite = Image.open(EDITOR / manifest[layer["asset"]]["file"]).convert("RGBA").resize((w, h), Image.LANCZOS)
             if layer.get("flipX"):
@@ -89,6 +93,39 @@ def render(key: str, out: Path, space_key: str | None = None) -> None:
             draw_text(draw, layer, x, y, w, h)
     canvas.convert("RGB").save(out)
     print("saved", out)
+
+
+def draw_guide(draw, layer):
+    """A drag guide like the game draws it: dashed brown line, orange start dot, green end dot."""
+    f = layer["points"]
+    pts = [(layer["x"] + f[i] * layer["w"], layer["y"] + f[i + 1] * layer["h"]) for i in range(0, len(f) - 1, 2)]
+    on, left = True, 4.0
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        seg = ((bx - ax) ** 2 + (by - ay) ** 2) ** .5
+        t = 0.0
+        while t < seg:
+            step = min(left, seg - t)
+            if on:
+                draw.line([(ax + (bx - ax) * t / seg, ay + (by - ay) * t / seg),
+                           (ax + (bx - ax) * (t + step) / seg, ay + (by - ay) * (t + step) / seg)], fill="#785A3D", width=2)
+            t += step
+            left -= step
+            if left <= 0:
+                on, left = not on, (4.0 if not on else 4.6)
+    for (x, y), color in ((pts[-1], "#739A61"), (pts[0], "#F5B54F")):
+        draw.ellipse([x - 5.3, y - 5.3, x + 5.3, y + 5.3], fill=color)
+
+
+def active_tab(layer, frame, active):
+    """Same as the editor: the step's own tab is drawn as the current one on the shared frame."""
+    m = re.fullmatch(r"tab(_text)?_(\d+)", layer["id"])
+    if active is None or not m:
+        return layer
+    on = int(m.group(2)) == active
+    if not m.group(1):
+        return {**layer, "asset": "bake_recipe_tab_on" if on else "bake_recipe_tab_off"}
+    look = next((x for x in frame["layers"] if x["id"] == ("tab_text_0" if on else "tab_text_1")), None)
+    return {**layer, **{k: look[k] for k in ("size", "font", "color")}} if look else layer
 
 
 def paste(canvas, sprite, x, y, rotation):
