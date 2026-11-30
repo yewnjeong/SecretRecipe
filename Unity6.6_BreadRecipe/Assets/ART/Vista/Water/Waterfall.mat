@@ -34,15 +34,15 @@ Material:
     m_Ints: []
     m_Floats:
     - _Alpha: 0.85
-    - _BottomFoam: 0.22
+    - _BottomFoam: 0.3
     - _EdgeSoftness: 0.18
-    - _Speed: 1.4
-    - _Streaks: 0.65
-    - _TopFoam: 0.08
+    - _Speed: 0.35
+    - _Streaks: 0.2
+    - _TopFoam: 0.1
     m_Colors:
-    - _DeepColor: {r: 0.33499998, g: 0.719, b: 0.778, a: 1}
-    - _FoamColor: {r: 0.96999997, g: 0.98999995, b: 1, a: 1}
-    - _LightColor: {r: 0.86, g: 0.96, b: 1, a: 1}
+    - _DeepColor: {r: 0.11681202, g: 0.56254846, b: 0.7075472, a: 1}
+    - _FoamColor: {r: 0.6065326, g: 0.8123484, b: 0.8867924, a: 1}
+    - _LightColor: {r: 0.45376468, g: 0.8274891, b: 0.9716981, a: 1}
     - _StreakTiling: {r: 3, g: 0.6, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

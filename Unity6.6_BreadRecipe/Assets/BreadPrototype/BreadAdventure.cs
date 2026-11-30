@@ -87,6 +87,9 @@ namespace BreadPrototype
             // Breads eaten before a wild friend agrees to come home, and each pet's fullness (0-100).
             public int[] petAffinity = new int[2];
             public float[] petFullness = { 100, 100 };
+            // 하루 흐름: 0..1 through the current day (see DayCycle) and which day it is.
+            public float dayClock;
+            public int dayNumber = 1;
         }
 
         private Progress progress = new();
@@ -167,6 +170,7 @@ namespace BreadPrototype
             Load();
             RefreshAlbum();
             CreateWorld();
+            InitDayCycle();
             AddCreatureBody(hero);
             Room initialRoom = (Room)progress.room;
             Enter(initialRoom, PlayerPrefs.HasKey(SaveKey) ? progress.position : Arrival(initialRoom));
@@ -230,6 +234,8 @@ namespace BreadPrototype
                 Array.Resize(ref progress.petAffinity, PetKinds.Length);
             if (progress.petFullness == null || progress.petFullness.Length != PetKinds.Length)
                 progress.petFullness = new float[] { 100, 100 };
+            progress.dayClock = Mathf.Repeat(progress.dayClock, 1);
+            progress.dayNumber = Mathf.Max(1, progress.dayNumber);
             if (progress.activePet >= PetKinds.Length || (progress.activePet >= 0 && (progress.pets & (1 << progress.activePet)) == 0))
                 progress.activePet = -1;
         }
@@ -239,6 +245,7 @@ namespace BreadPrototype
             if (hero == null) return;
             progress.room = (int)room;
             progress.position = OnMission ? Entrance : hero.position;
+            SaveDayCycle();
             PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(progress));
             PlayerPrefs.Save();
             lastSaved = Now;
@@ -249,6 +256,7 @@ namespace BreadPrototype
         private void Update()
         {
             if (hero == null) return;
+            SyncDayCycle();
             UpdateHeroPose();
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
@@ -511,6 +519,7 @@ namespace BreadPrototype
         {
             string player = progress.playerName, shop = progress.shopName;
             progress = new Progress();
+            InitDayCycle();
             practicing = false;
             Array.Clear(shopVisits,0,shopVisits.Length);
             cameraYaw = 0;

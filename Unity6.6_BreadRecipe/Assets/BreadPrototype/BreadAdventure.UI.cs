@@ -250,6 +250,7 @@ namespace BreadPrototype
         private void DrawExplore(float scale, Vector2 padding)
         {
             DrawQuestCard();
+            DrawClock();
             if (mode == ScreenMode.Explore && cameraReleased)
                 DrawHint(new Rect(851,652,405,42),"게임 화면을 클릭해 시점 조작 재개");
             // Sits above the [E] prompt (y 590) so the two never overlap.

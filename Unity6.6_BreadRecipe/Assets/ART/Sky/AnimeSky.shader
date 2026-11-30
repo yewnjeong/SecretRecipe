@@ -30,6 +30,9 @@ Shader "BreadPrototype/AnimeSky"
         _Churn ("Shape Change", Range(0, 20)) = 6
         _HorizonBank ("Horizon Bank", Range(0, 1)) = 0.8
         _Wisps ("Wisps", Range(0, 1)) = 0.5
+
+        [Header(Night)]
+        _Stars ("Stars", Range(0, 1)) = 0
     }
 
     SubShader
@@ -46,7 +49,7 @@ Shader "BreadPrototype/AnimeSky"
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _ZenithColor, _MidColor, _HorizonColor, _GroundColor, _SunColor, _CloudColor, _CloudShadow;
-                half _Exposure, _SunSize, _SunGlow, _Coverage, _Softness, _Density, _HorizonBank, _Wisps;
+                half _Exposure, _SunSize, _SunGlow, _Coverage, _Softness, _Density, _HorizonBank, _Wisps, _Stars;
                 float _CloudScale, _CloudSpeed, _Churn;
             CBUFFER_END
 
@@ -133,6 +136,18 @@ Shader "BreadPrototype/AnimeSky"
                 half sunDisc = smoothstep(1.0 - _SunSize * 0.05, 1.0 - _SunSize * 0.04, c);
                 half glow = pow(c, 12.0) * 0.35 + pow(c, 90.0) * 0.6;
                 sky += _SunColor.rgb * glow * _SunGlow;
+
+                // twinkling stars on a lat-long grid, one candidate per cell (night only)
+                if (_Stars > 0.001)
+                {
+                    float2 g = float2(atan2(dir.z, dir.x), asin(clamp(y, -1.0, 1.0))) * 70.0;
+                    float2 ci = floor(g), cf = frac(g);
+                    float pick = Hash(ci);
+                    float2 at = float2(Hash(ci + 3.1), Hash(ci + 7.3)) * 0.7 + 0.15;
+                    half star = step(0.9, pick) * smoothstep(0.09, 0.0, length(cf - at));
+                    star *= 0.55 + 0.45 * sin(_Time.y * (1.5 + pick * 3.0) + pick * 60.0);
+                    sky += star * _Stars * smoothstep(0.03, 0.25, y) * half3(1.0, 0.95, 0.85) * 1.6;
+                }
 
                 // clouds on a curved plane above the camera
                 float h = max(y + 0.22, 0.05);

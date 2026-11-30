@@ -22,7 +22,7 @@ UNITY = ROOT / "Unity6.6_BreadRecipe"
 ART = UNITY / "Assets" / "ART"
 BACKUP = ROOT / "_원본텍스처_백업"
 
-SKIP = ("normal", "mask", "_ao.", "rough", "metal", "height", "blobshadow")
+SKIP = ("normal", "mask", "_ao.", "rough", "metal", "height", "blobshadow", " copy", "_emission")
 # 캐릭터는 피부·털 색이 튀지 않게 절반 세기만.
 SOFT = ("/NPC/", "/Player/")
 # 원본이 특히 어둡고 탁한 텍스처는 더 세게 (레퍼런스의 밝은 연두 나뭇잎).
