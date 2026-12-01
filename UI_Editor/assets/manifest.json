@@ -1385,5 +1385,35 @@
     "w": 203,
     "h": 140,
     "textErased": false
+  },
+  "hud_day_day": {
+    "label": "HUD · 낮 아이콘",
+    "file": "assets/sprites/hud_day_day.png",
+    "source": "BakeUI/hud_day_day.png",
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 20,
+    "textErased": false
+  },
+  "hud_day_evening": {
+    "label": "HUD · 오후 아이콘",
+    "file": "assets/sprites/hud_day_evening.png",
+    "source": "BakeUI/hud_day_evening.png",
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 20,
+    "textErased": false
+  },
+  "hud_day_night": {
+    "label": "HUD · 밤 아이콘",
+    "file": "assets/sprites/hud_day_night.png",
+    "source": "BakeUI/hud_day_night.png",
+    "x": 0,
+    "y": 0,
+    "w": 20,
+    "h": 20,
+    "textErased": false
   }
 }

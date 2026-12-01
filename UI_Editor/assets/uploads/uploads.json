@@ -530,5 +530,12 @@
     "w": 617,
     "h": 1133,
     "file": "assets/uploads/up_8b32bea350.png"
+  },
+  "up_ea4fef6f80": {
+    "kind": "image",
+    "label": "image",
+    "w": 236,
+    "h": 144,
+    "file": "assets/uploads/up_ea4fef6f80.png"
   }
 }

@@ -9,6 +9,8 @@ namespace BreadPrototype
         private static readonly Color HudInk = C("#3B2A2F"), SpeakerInk = C("#5E270D"), ContinueInk = C("#A0522D");
         // Lighter than HudInk, for notices that shouldn't compete with the [E] prompt.
         private static readonly Color HintInk = C("#7D6A6E");
+        // Bottom prompt/notice lettering at night outdoors, where the dark inks vanish into the blue dusk.
+        private static readonly Color NightPromptInk = C("#FFF4DC"), NightHintInk = C("#EDE2C8");
         private const float TypeCharsPerSecond = 28, PortraitFps = 8;
         private const int PortraitFrames = 8;
         // Speech bubble size, and where its tail tip sits (x on screen, fraction of the art's width, bottom y).
@@ -47,18 +49,50 @@ namespace BreadPrototype
 
         // ---------- explore HUD ----------
 
+        // The quest card, laid out in the UI layout editor (screen "탐험 HUD"); layer ids are the editor's.
+        private const string HudScreen = "hud";
+        private static readonly string[] DayIcons = { "hud_day_day", "hud_day_evening", "hud_day_night" };
+
         private void DrawQuestCard()
         {
             if (hudTitle == null) SetupSpeechStyles();
-            Art("hud_quest_panel", new Rect(24, 19, 523, 142));
-            GUI.Label(new Rect(60, 31, 148, 44), Finished ? "가게 오픈" : $"이야기 {progress.quest + 1:00} / 08", hudStory);
-            GUI.Label(new Rect(60, 69, 280, 38), Finished ? HomeName : progress.prologue ? Current.Name : "첫 편지", hudTitle);
-            FitLabel(new Rect(60, 109, 300, 28), Objective(), hudGoal, 13);
+            Art("hud_quest_panel", UiLayout.Rect(HudScreen, "i4", new Rect(24, 19, 523, 142)));
+            HudLabel("t8", new Rect(60, 31, 148, 44), Finished ? "가게 오픈" : $"이야기 {progress.quest + 1:00} / 08", hudStory);
+            HudLabel("t6", new Rect(60, 69, 280, 38), Finished ? HomeName : progress.prologue ? Current.Name : "첫 편지", hudTitle);
+            if (UiLayout.Find(HudScreen, "t7") is UiLayout.Layer goal && !goal.hidden)
+                FitLabel(goal.Rect, Objective(), hudGoal, 13);
+            else if (UiLayout.Find(HudScreen, "t7") == null) FitLabel(new Rect(60, 109, 300, 28), Objective(), hudGoal, 13);
+            // The day count, with the time of day's icon in front of it.
+            int day = dayCycle != null ? dayCycle.Day : Mathf.Max(1, progress.dayNumber);
+            int phase = dayCycle != null ? (int)dayCycle.Current : 0;
+            if (UiLayout.Find(HudScreen, "day_icon") is UiLayout.Layer icon && !icon.hidden)
+                WithOpacity(icon, () => Art(DayIcons[phase], icon.Rect));
+            HudLabel("tmx2xwjnnbqg", null, $"{day}일차", hudStory);
             // The panel's side tab carries the coins and the village's goodwill.
-            Art("hud_coin", new Rect(408, 76, 22, 22));
-            GUI.Label(new Rect(409, 67, 76, 42), Coins.ToString(), hudNumber);
-            Art("hud_heart", new Rect(468, 76, 21, 21));
-            GUI.Label(new Rect(468, 67, 76, 42), progress.goodwill.ToString(), hudNumber);
+            Art("hud_coin", UiLayout.Rect(HudScreen, "imwxk71jf08k", new Rect(408, 76, 22, 22)));
+            HudLabel("tmwxk71jfs06", new Rect(409, 67, 76, 42), Coins.ToString(), hudNumber);
+            Art("hud_heart", UiLayout.Rect(HudScreen, "imwxk71jf8kx", new Rect(468, 76, 21, 21)));
+            HudLabel("tmwxk71jfeea", new Rect(468, 67, 76, 42), progress.goodwill.ToString(), hudNumber);
+        }
+
+        private void HudLabel(string id, Rect? fallback, string text, GUIStyle style) => ScreenLabel(HudScreen, id, fallback, text, style);
+
+        // A text layer of an editor screen: place and lettering from the editor, words from the game.
+        // Without the layer, the fallback rect (or nothing, when there is none).
+        private void ScreenLabel(string screen, string id, Rect? fallback, string text, GUIStyle style)
+        {
+            UiLayout.Layer layer = UiLayout.Find(screen, id);
+            if (layer == null) { if (fallback is Rect r) GUI.Label(r, text, style); return; }
+            if (!layer.hidden) LayerLabel(layer.Rect, text, style, layer, 1);
+        }
+
+        // A picture layer of an editor screen drawn with the game's art; returns where it went.
+        private Rect ScreenArt(string screen, string id, string art, Rect fallback)
+        {
+            UiLayout.Layer layer = UiLayout.Find(screen, id);
+            if (layer == null) { Art(art, fallback); return fallback; }
+            if (!layer.hidden) WithOpacity(layer, () => Art(art, layer.Rect));
+            return layer.Rect;
         }
 
         // One line that shrinks (down to minSize) instead of wrapping when the text is longer than the box.
@@ -76,14 +110,21 @@ namespace BreadPrototype
         private void DrawInteractPrompt(string text)
         {
             if (hudPrompt == null) SetupSpeechStyles();
+            SetInk(hudPrompt, NightOutside ? NightPromptInk : HudInk);
             GUI.Label(new Rect(241, 590, 798, 48), text, hudPrompt);
         }
+
+        private bool NightOutside => dayCycle != null && dayCycle.Current == DayCycle.Phase.Night && room == Room.Village;
+
+        private static void SetInk(GUIStyle style, Color color)
+            => style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor = color;
 
         // Notices and small hints: the [E] prompt's lettering without a panel, in a lighter ink.
         // A long line shrinks to fit instead of wrapping.
         private void DrawHint(Rect rect, string text)
         {
             if (hudHint == null) SetupSpeechStyles();
+            SetInk(hudHint, NightOutside ? NightHintInk : HintInk);
             FitLabel(rect, text, hudHint, 18);
         }
 

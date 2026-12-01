@@ -11,6 +11,7 @@ namespace BreadPrototype
         private static readonly Color MenuDim = new(40 / 255f, 28 / 255f, 36 / 255f, .35f), PhotoCream = C("#FFF2DA");
 
         private bool pauseHelp; // the pause letter is turned over to the controls page
+        private const string PhotoScreen = "photo", StorageScreen = "scrmx2mpgzt6rr"; // editor screens 사진 모드, 꾸미기 수납장
 
         [System.NonSerialized] private GUIStyle menuHeading, menuBody, menuTape, menuTapeHover, pauseTitle, pauseTape, pauseTapeHover, helpKey, helpText, nameHeading, nameBody, nameFieldLabel, nameTyped, nameCounter, photoTitle, photoTitleShadow, photoHelp;
 
@@ -199,11 +200,22 @@ namespace BreadPrototype
             if (photoTitle == null) SetupMenuStyles();
             if (Now < photoFlashUntil)
                 Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(1, 1, 1, Mathf.InverseLerp(photoFlashUntil, photoFlashUntil - .25f, Now) * .85f));
+            // Laid out in the UI layout editor (screen "사진 모드").
             // Cream title straight on the scene, with a soft shadow so it reads on bright skies too.
-            GUI.Label(new Rect(42, 28, 220, 40), "사진 모드", photoTitleShadow);
-            GUI.Label(new Rect(40, 26, 220, 40), "사진 모드", photoTitle);
-            Art("photo_tape", new Rect(393, 523, 431, 146));
-            GUI.Label(new Rect(416, 562, 390, 65), cameraReleased ? "게임 화면을 클릭해\n카메라 조작 재개"
+            UiLayout.Layer title = UiLayout.Find(PhotoScreen, "t112");
+            if (title is { hidden: false })
+            {
+                var shadow = new UiLayout.Layer { size = title.size, font = title.font, align = title.align, valign = title.valign, opacity = title.opacity };
+                LayerLabel(new Rect(title.x + 2, title.y + 2, title.w, title.h), "사진 모드", photoTitleShadow, shadow, 1);
+                LayerLabel(title.Rect, "사진 모드", photoTitle, title, 1);
+            }
+            else if (title == null)
+            {
+                GUI.Label(new Rect(42, 28, 220, 40), "사진 모드", photoTitleShadow);
+                GUI.Label(new Rect(40, 26, 220, 40), "사진 모드", photoTitle);
+            }
+            ScreenArt(PhotoScreen, "i111", "photo_tape", new Rect(393, 523, 431, 146));
+            ScreenLabel(PhotoScreen, "t113", new Rect(416, 562, 390, 65), cameraReleased ? "게임 화면을 클릭해\n카메라 조작 재개"
                 : "마우스: 회전   휠: 확대·축소   \nF2: 사진 찰칵   Esc: 나가기", photoHelp);
             if (Now < noticeUntil) DrawHint(new Rect(241, 461, 798, 48), notice);
         }

@@ -257,6 +257,8 @@ namespace BreadPrototype
         {
             if (hero == null) return;
             SyncDayCycle();
+            IdlePetPreviews();
+            UpdateAudio();
             UpdateHeroPose();
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
@@ -448,14 +450,21 @@ namespace BreadPrototype
             Vector3 visibleOffset = behindPlayer && !outside ? ConstrainIndoorCamera(cameraFocus, cameraOffset) : cameraOffset;
             if (behindPlayer) visibleOffset = AvoidCameraObstacles(cameraFocus, visibleOffset, snap);
             if (behindPlayer)
+            {
                 view.fieldOfView = Mathf.Lerp(72, 52, Mathf.InverseLerp(.8f, 4.5f, visibleOffset.magnitude));
+                // Well inside CameraRadius, so the corners of the view never reach through a wall the camera is pressed against.
+                view.nearClipPlane = .05f;
+            }
             view.transform.position = cameraFocus + visibleOffset;
             view.transform.LookAt(cameraFocus);
             view.orthographicSize = Mathf.Lerp(view.orthographicSize, size, blend);
             UpdateCameraWalls(view.transform.position, !behindPlayer);
+            HideHeroAroundCamera(view.transform.position, behindPlayer ? visibleOffset.magnitude : float.MaxValue);
         }
 
-        private const float CameraRadius = .3f, MinCameraDistance = .6f;
+        // The camera may come right up to the player (who is then hidden, see HideHeroAroundCamera) rather than
+        // stopping short of a wall and ending up inside it.
+        private const float CameraRadius = .3f, MinCameraDistance = .2f;
         // Scene colliders plus the camera-only "카메라 충돌" shapes on the Ignore Raycast layer,
         // which follow building and roof meshes exactly without affecting where the player can walk.
         private static readonly int CameraBlockers = Physics.DefaultRaycastLayers | 1 << 2;
@@ -549,6 +558,7 @@ namespace BreadPrototype
         {
             notice = text;
             noticeUntil = Now + 3.5f;
+            notifyFrame = Time.frameCount;
         }
 
         private void Complete()

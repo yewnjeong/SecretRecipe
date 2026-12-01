@@ -210,6 +210,7 @@ namespace BreadPrototype
         // A click counts only when press and release both land on the same control in the same screen.
         private bool Clicked(Rect rect, bool hovered)
         {
+            HoverSound(rect, hovered);
             if (!hovered) return false;
             if (pointerDown)
             {
@@ -222,6 +223,7 @@ namespace BreadPrototype
                 return false;
             pointerUp = false;
             pressedButton = null;
+            Sfx("ui_click");
             return true;
         }
 
@@ -249,8 +251,7 @@ namespace BreadPrototype
         // and the [E] prompt. Tab still opens the bag; the key list and bag button were dropped from the screen.
         private void DrawExplore(float scale, Vector2 padding)
         {
-            DrawQuestCard();
-            DrawClock();
+            DrawQuestCard(); // carries the day and its time-of-day icon
             if (mode == ScreenMode.Explore && cameraReleased)
                 DrawHint(new Rect(851,652,405,42),"게임 화면을 클릭해 시점 조작 재개");
             // Sits above the [E] prompt (y 590) so the two never overlap.
@@ -286,6 +287,7 @@ namespace BreadPrototype
             notebookPage = page;
             mode = page;
             albumSelected = null;
+            ResetBookPage();
         }
 
         private void TurnNotebookPage(int step)
@@ -294,13 +296,26 @@ namespace BreadPrototype
             TurnNotebookPage(NotebookPages[(index + step + NotebookPages.Length) % NotebookPages.Length]);
         }
 
+        // Laid out in the UI layout editor (screen "꾸미기 수납장"). Decorations aren't made yet.
         private void DrawStorage()
         {
-            Panel(new Rect(22,188,410,332));
-            // Decorations aren't made yet.
-            Label(46,208,355,50,"꾸미기 수납장",titleStyle);
-            Label(46,276,355,48,"Coming Soon",textStyle);
-            if (Button(new Rect(278,447,123,39),"닫기",Mint)) CloseOverlay();
+            if (menuHeading == null) SetupMenuStyles();
+            ScreenArt(StorageScreen, "imx2n1hywpoo", "storage_panel", new Rect(107, 43, 390, 634));
+            ScreenLabel(StorageScreen, "tmx2n8nndfvp", new Rect(200, 100, 201, 60), "꾸미기 리스트", menuHeading);
+            ScreenLabel(StorageScreen, "tmx2nd0dldn3", new Rect(208, 276, 202, 129), "Coming \nsoon!", menuHeading);
+            Rect button = ScreenArt(StorageScreen, "imx2nb489lza", "board_button", new Rect(188, 520, 225, 54));
+            bool hovered = button.Contains(pointer);
+            UiLayout.Layer caption = UiLayout.Find(StorageScreen, "tmx2nc2i9b3w");
+            if (caption is { hidden: false })
+            {
+                // the hover colour wins over the editor's colour, like the other paper buttons
+                string color = caption.color;
+                if (hovered) caption.color = null;
+                LayerLabel(caption.Rect, "닫기", hovered ? menuTapeHover : menuTape, caption, 1);
+                caption.color = color;
+            }
+            else if (caption == null) GUI.Label(new Rect(200, 520, 200, 50), "닫기", hovered ? menuTapeHover : menuTape);
+            if (Clicked(button, hovered)) CloseOverlay();
         }
 
         private void DrawDialogue() => DrawSpeech();

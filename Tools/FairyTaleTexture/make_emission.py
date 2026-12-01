@@ -39,6 +39,6 @@ def build(copy: Path):
 
 
 if __name__ == "__main__":
-    files = [Path(a) for a in sys.argv[1:]] or sorted(ART.rglob("* copy.png"))
+    files = [Path(a).resolve() for a in sys.argv[1:]] or sorted(ART.rglob("* copy.png"))
     for f in files:
         build(f)

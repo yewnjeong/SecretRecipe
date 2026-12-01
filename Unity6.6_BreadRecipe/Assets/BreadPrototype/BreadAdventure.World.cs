@@ -37,7 +37,8 @@ namespace BreadPrototype
         private Vector2 villageMin = new(-20, -18), villageMax = new(30, 17);
         private const float HeroRadius = .27f;
         // Scene colliders block from just above the feet; walk surfaces (bridges, stairs) can be stepped onto up to StepHeight.
-        private const float StepHeight = .75f, LowClearance = .12f, BodyTop = 1.5f, DoorOpenSeconds = .45f;
+        // 비밀정원's tower stairs rise .76 per step.
+        private const float StepHeight = .8f, LowClearance = .12f, BodyTop = 1.5f, DoorOpenSeconds = .45f;
         private readonly Collider[] overlapHits = new Collider[32];
         private readonly RaycastHit[] groundHits = new RaycastHit[16];
         private VillageSpot[] villageSpots = Array.Empty<VillageSpot>();
@@ -525,7 +526,22 @@ namespace BreadPrototype
         }
 
         private bool HeroBlocked(Vector3 feet) =>
-            BlockedByRects(feet, HeroRadius) || PhysicsBlocked(feet, HeroRadius, feet.y > area.position.y + .02f);
+            BlockedByRects(feet, HeroRadius) || PhysicsBlocked(feet, HeroRadius, OnRaisedSurface(feet));
+
+        private VillageTerrain villageTerrain;
+
+        // Standing on a bridge or stairs, not just higher up the meadow's hills. On the hills, fences, rocks and
+        // house foundations must still block like on flat ground, so only raised walk surfaces get the step clearance.
+        private bool OnRaisedSurface(Vector3 feet)
+        {
+            if (feet.y <= area.position.y + .02f) return false;
+            if (villageTerrain == null) villageTerrain = FindAnyObjectByType<VillageTerrain>();
+            GameObject meadow = villageTerrain != null && villageTerrain.ground != null ? villageTerrain.ground.gameObject : null;
+            int count = Physics.RaycastNonAlloc(feet + Vector3.up * .1f, Vector3.down, groundHits, .35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (groundHits[i].collider.gameObject != meadow && IsWalkSurface(groundHits[i].collider)) return true;
+            return false;
+        }
 
         // Colliders placed in the scene block like walls. Walk surfaces only block above a step,
         // and while standing on one, low colliders under it (river banks under a bridge) are stepped over.
@@ -997,6 +1013,7 @@ namespace BreadPrototype
         private void EnterThroughDoor(int shop)
         {
             StoreDoor door = DoorFor(shop);
+            DoorSound(true);
             if (door == null) { Visit(shop, false); return; }
             door.Open(FrontDoor(shop));
             caughtUntil = Now + DoorOpenSeconds;
@@ -1016,6 +1033,7 @@ namespace BreadPrototype
         // 그믐화덕's bookshelf slides aside; 비밀정원 is entered through the tower window at the top of the stairs.
         private void SneakIn(VillageSpot entrance, Room destination)
         {
+            DoorSound(false);
             entrance.Open();
             Vector3 facing = Flat(entrance.transform.forward);
             if (facing.sqrMagnitude > .01f) hero.rotation = Quaternion.LookRotation(facing);
@@ -1040,6 +1058,7 @@ namespace BreadPrototype
         // Leaving a break-in the way the player came: the inside door opens first.
         private void SneakOut()
         {
+            DoorSound(false);
             if (InsidePassage() is not VillageSpot inside || !inside.HasMotion) { Exit(true); return; }
             inside.Open();
             float wait = inside.openSeconds + .15f;
@@ -1091,6 +1110,7 @@ namespace BreadPrototype
                     AddStealthTask(bell,"사이렌 끄기",() => true,"",() =>
                     {
                         silencedSirens.Add(siren);
+                        Sfx("siren_off");
                         StartCoroutine(SilenceMotion(siren.transform));
                         Notify("딸깍. 사이렌을 몰래 꺼 뒀어요.");
                     }, hold: SirenHoldSeconds);
@@ -1194,6 +1214,7 @@ namespace BreadPrototype
         private void WobbleLid(Transform lid)
         {
             if (lid == null) return;
+            Sfx("bin_lid", .7f);
             if (lidWobble != null) StopCoroutine(lidWobble);
             lidWobble = StartCoroutine(LidWobbleMotion(lid, Quaternion.identity));
         }
@@ -1607,6 +1628,7 @@ namespace BreadPrototype
                     Scold(watch.Body, "사이렌이 다 알려 줬어! 내 쪽지는 돌려받을게. 썩 나가!");
                     return;
                 }
+                Sfx("caught");
                 hero.position = Entrance;
                 caughtUntil = Now + 1.05f;
                 foreach (Watch patrolWatch in watches)
@@ -1628,6 +1650,7 @@ namespace BreadPrototype
                 guardBody.rotation = Quaternion.LookRotation(face);
                 hero.rotation = Quaternion.LookRotation(-face);
             }
+            Sfx("caught");
             Show(owner + ": " + line);
             SetSpeaker(owner, SpeciesOf(guardBody) ?? SpeciesNear(guardBody.position));
             afterDialogueAction = () =>

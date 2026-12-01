@@ -321,9 +321,18 @@ namespace BreadPrototype
             m.SetFloat("_Stars", look.stars);
         }
 
-        // A warm point light (and a small glowing bulb for the bloom) in every street lamp and lantern,
-        // plus one in front of every store door so the plaza pools with light at night.
-        private void CreateLamps()
+        // Where the night lights go by default: a warm point light (and a small glowing bulb for the bloom)
+        // in every street lamp and lantern, plus one in front of every store door so the plaza pools with light.
+        private struct LampSpot
+        {
+            public Transform parent;
+            public string name;
+            public Vector3 position;
+            public Color colour;
+            public float intensity, range, bulbSize;
+        }
+
+        private IEnumerable<LampSpot> DefaultLampSpots()
         {
             var seen = new HashSet<Transform>();
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Include))
@@ -334,11 +343,16 @@ namespace BreadPrototype
                 if (!street && !n.Contains("Lantern")) continue;
                 if (!seen.Add(r.transform)) continue;
                 Bounds b = r.bounds;
-                Vector3 bulb = street
-                    ? new Vector3(b.center.x, b.max.y - b.size.y * 0.16f, b.center.z)
-                    : b.center;
-                AddLamp(r.transform, bulb, lampColor, lampIntensity * (street ? 1 : 0.6f), street ? lampRange : lampRange * 0.6f,
-                    street ? 0.22f : 0.14f);
+                yield return new LampSpot
+                {
+                    parent = r.transform,
+                    name = "밤 불빛",
+                    position = street ? new Vector3(b.center.x, b.max.y - b.size.y * 0.16f, b.center.z) : b.center,
+                    colour = lampColor,
+                    intensity = lampIntensity * (street ? 1 : 0.6f),
+                    range = street ? lampRange : lampRange * 0.6f,
+                    bulbSize = street ? 0.22f : 0.14f
+                };
             }
             foreach (var door in FindObjectsByType<StoreDoor>(FindObjectsInactive.Include))
             {
@@ -348,8 +362,50 @@ namespace BreadPrototype
                 if (leaf == null) continue;
                 Vector3 outward = Vector3.ProjectOnPlane(leaf.position - door.transform.position, Vector3.up);
                 outward = outward.sqrMagnitude > 0.01f ? outward.normalized : -door.transform.forward;
-                AddLamp(door.transform, leaf.position + outward * 0.9f + Vector3.up * 1.4f, doorColor, doorIntensity, doorRange, 0);
+                yield return new LampSpot
+                {
+                    parent = door.transform,
+                    name = "밤 불빛 · 문",
+                    position = leaf.position + outward * 0.9f + Vector3.up * 1.4f,
+                    colour = doorColor, intensity = doorIntensity, range = doorRange, bulbSize = 0
+                };
             }
+        }
+
+        // The scene's own NightLights when there are any (placed with "밤 불빛 · 씬에 배치하기" and then edited);
+        // otherwise temporary lights at the default spots.
+        private void CreateLamps()
+        {
+            var placed = FindObjectsByType<NightLight>(FindObjectsInactive.Include);
+            if (placed.Length > 0)
+            {
+                foreach (var night in placed)
+                {
+                    var light = night.GetComponent<Light>();
+                    light.enabled = false;
+                    RegisterLamp(light, night.bulbSize, night.intensity);
+                }
+                return;
+            }
+            foreach (var spot in DefaultLampSpots())
+            {
+                var go = new GameObject("밤 불빛") { hideFlags = HideFlags.DontSave };
+                go.transform.SetParent(spot.parent, true);
+                go.transform.position = spot.position;
+                RegisterLamp(NewLampLight(go, spot), spot.bulbSize, spot.intensity);
+            }
+        }
+
+        private static Light NewLampLight(GameObject go, LampSpot spot)
+        {
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = spot.colour;
+            light.range = spot.range;
+            light.intensity = spot.intensity;
+            light.shadows = LightShadows.None;
+            light.enabled = false;
+            return light;
         }
 
         // Windows and lantern glass: every material whose emission map is a '*_Emission' texture (made from
@@ -388,17 +444,8 @@ namespace BreadPrototype
             if (skyInstance != null) Destroy(skyInstance);
         }
 
-        private void AddLamp(Transform parent, Vector3 position, Color colour, float intensity, float range, float bulbSize)
+        private void RegisterLamp(Light light, float bulbSize, float intensity)
         {
-            var go = new GameObject("밤 불빛") { hideFlags = HideFlags.DontSave };
-            go.transform.SetParent(parent, true);
-            go.transform.position = position;
-            var light = go.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = colour;
-            light.range = range;
-            light.shadows = LightShadows.None;
-            light.enabled = false;
             Renderer glow = null;
             if (bulbSize > 0 && lampGlowMaterial != null)
             {
@@ -406,8 +453,8 @@ namespace BreadPrototype
                 bulb.name = "전구";
                 bulb.hideFlags = HideFlags.DontSave;
                 Destroy(bulb.GetComponent<Collider>());
-                bulb.transform.SetParent(go.transform, false);
-                bulb.transform.localScale = Vector3.one * bulbSize / Mathf.Max(0.01f, parent.lossyScale.x);
+                bulb.transform.SetParent(light.transform, false);
+                bulb.transform.localScale = Vector3.one * bulbSize / Mathf.Max(0.01f, light.transform.lossyScale.x);
                 glow = bulb.GetComponent<Renderer>();
                 glow.sharedMaterial = lampGlowMaterial;
                 glow.shadowCastingMode = ShadowCastingMode.Off;
@@ -473,6 +520,39 @@ namespace BreadPrototype
             if (dayVolume) dayVolume.weight = w.x;
             if (afternoonVolume) afternoonVolume.weight = w.y;
             if (nightVolume) nightVolume.weight = w.z;
+            foreach (var night in FindObjectsByType<NightLight>(FindObjectsInactive.Include))
+            {
+                var light = night.GetComponent<Light>();
+                light.enabled = look.lamps > 0.02f;
+                light.intensity = night.intensity * look.lamps;
+            }
         }
+
+#if UNITY_EDITOR
+        // Turns the default lamp spots into real scene objects (a "밤 불빛" child with Light + NightLight under
+        // each lamp and shop door) so they can be moved, recoloured, copied or deleted. A lamp or door that
+        // already has its light (by name, wherever it was moved) is skipped, so this can be rerun after adding lamps.
+        [ContextMenu("밤 불빛 · 씬에 배치하기")]
+        public void PlaceNightLights()
+        {
+            int made = 0;
+            foreach (var spot in new List<LampSpot>(DefaultLampSpots()))
+            {
+                Transform had = spot.parent.Find(spot.name);
+                if (had != null && had.GetComponent<NightLight>() != null) continue;
+                var go = new GameObject(spot.name);
+                UnityEditor.Undo.RegisterCreatedObjectUndo(go, "밤 불빛 배치");
+                go.transform.SetParent(spot.parent, true);
+                go.transform.position = spot.position;
+                NewLampLight(go, spot);
+                var night = go.AddComponent<NightLight>();
+                night.intensity = spot.intensity;
+                night.bulbSize = spot.bulbSize;
+                made++;
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+            Debug.Log($"밤 불빛 {made}개를 씬에 배치했어요.", this);
+        }
+#endif
     }
 }

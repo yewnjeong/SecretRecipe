@@ -78,6 +78,7 @@ namespace BreadPrototype
             yield return null;                       // let one frame render without the photo-mode hints
             yield return new WaitForEndOfFrame();
             Texture2D shot = ScreenCapture.CaptureScreenshotAsTexture();
+            Sfx("shutter");
             try
             {
                 Directory.CreateDirectory(PhotoFolder);
@@ -98,10 +99,18 @@ namespace BreadPrototype
 
         private void RefreshAlbum()
         {
+            // Oldest first, so the album's frames fill in the order the photos were taken. The album keeps the
+            // newest AlbumLimit photos; older ones are deleted (file names are timestamps, so they sort by time).
             albumPhotos = Directory.Exists(PhotoFolder) ? Directory.GetFiles(PhotoFolder, "*.png") : System.Array.Empty<string>();
             System.Array.Sort(albumPhotos);
-            System.Array.Reverse(albumPhotos);
-            albumPage = Mathf.Clamp(albumPage, 0, Mathf.Max(0, (albumPhotos.Length - 1) / AlbumPageSize));
+            int extra = albumPhotos.Length - AlbumLimit;
+            for (int i = 0; i < extra; i++)
+            {
+                try { File.Delete(albumPhotos[i]); } catch (IOException) { }
+                if (albumTextures.TryGetValue(albumPhotos[i], out Texture2D old)) { Destroy(old); albumTextures.Remove(albumPhotos[i]); }
+            }
+            if (extra > 0) albumPhotos = albumPhotos[extra..];
+            albumPage = Mathf.Clamp(albumPage, 0, AlbumPages - 1);
         }
 
         private Texture2D AlbumTexture(string path)

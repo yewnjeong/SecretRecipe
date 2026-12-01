@@ -225,10 +225,10 @@ MonoBehaviour:
     m_Value: {x: 1, y: 0.98, z: 0.97, w: 0.02}
   midtones:
     m_OverrideState: 1
-    m_Value: {x: 1.01, y: 1, z: 0.97, w: 0}
+    m_Value: {x: 1, y: 0.990099, z: 0.96039605, w: 0}
   highlights:
     m_OverrideState: 1
-    m_Value: {x: 1.02, y: 1.01, z: 0.97, w: 0}
+    m_Value: {x: 1, y: 0.9901961, z: 0.9509804, w: 0}
   shadowsStart:
     m_OverrideState: 1
     m_Value: 0
