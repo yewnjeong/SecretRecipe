@@ -44,6 +44,10 @@ namespace BreadPrototype
         [Tooltip("경계 가까이 심는 마을 나무")] public GameObject nearTree;
         public int nearTreeCount = 45;
         public int farTreeCount = 2200;
+        [Tooltip("숲에 심을 나무 프리팹 (루트에 MeshRenderer 또는 LOD Group). 비우면 둥근 나무를 만들어 써요")]
+        public GameObject[] forestTrees;
+        [Tooltip("나무가 보이는 거리 (m) — 멀면 안개에 묻혀요")] public float treeDrawDistance = 300f;
+        [Tooltip("꽃·풀·돌이 사라지는 거리 (m) — 작은 것일수록 가까이서 사라져요")] public float decorDrawDistance = 60f;
         public int seed = 2611;
 
         private static readonly Color RiverWire = new Color(0.2f, 0.55f, 1f, 1f);

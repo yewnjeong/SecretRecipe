@@ -10,11 +10,20 @@ namespace BreadPrototype
         private const int ShopTreat = 2, ShopBait = 3;
         private static readonly Color ShopCream = C("#FFF2DA"), ShopSoon = C("#2E6B2E");
 
-        // Cards in the order of ShopPrices: scarf, planter, pet treat, bait dish.
+        // The four card spaces painted on the shop panel (top-left, bottom-left, top-right, bottom-right).
         private static readonly Rect[] ShopCards =
         {
             new(270, 241, 232, 129), new(270, 384, 232, 134), new(522, 241, 243, 129), new(522, 384, 243, 134),
         };
+
+        // The card an item's picture sits on is its click area, so goods can be moved between cards freely.
+        private static Rect ShopCardAt(Rect art)
+        {
+            Rect best = ShopCards[0];
+            foreach (Rect card in ShopCards)
+                if ((card.center - art.center).sqrMagnitude < (best.center - art.center).sqrMagnitude) best = card;
+            return best;
+        }
 
         [System.NonSerialized] private GUIStyle shopTitle, shopStat, shopSoon, shopName, shopNote, shopCaption, shopCaptionHover, shopBuy, shopBuyHover;
         private int shopSelected = -1; // the card shown on the right; -1 = nothing chosen yet
@@ -67,7 +76,7 @@ namespace BreadPrototype
         // One of the goods on the left: its picture over the little wooden name plate. Click anywhere on the card to look at it.
         private void ShopCard(int item, Rect art, Rect caption, int size)
         {
-            Rect card = ShopCards[item];
+            Rect card = ShopCardAt(art);
             bool hovered = card.Contains(pointer), chosen = shopSelected == item;
             float bob = chosen ? Mathf.Sin(Now * 4) * 3 - 2 : hovered ? -2 : 0;
             Art(ShopItemArt(item), new Rect(art.x, art.y + bob, art.width, art.height));

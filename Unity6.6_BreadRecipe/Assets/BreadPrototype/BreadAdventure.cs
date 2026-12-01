@@ -262,6 +262,7 @@ namespace BreadPrototype
             UpdateHeroPose();
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
+            HideWorldUnderTitle();
             if (mode == ScreenMode.Title)
             {
                 UpdateTitle(keys);

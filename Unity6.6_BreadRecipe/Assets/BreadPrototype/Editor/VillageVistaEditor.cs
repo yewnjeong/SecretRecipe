@@ -219,6 +219,7 @@ namespace BreadPrototype
                 BakeRiver(c);
                 terrain.Flush();
                 SeatGrounded(v, terrain);
+                SetupDecorCulling(v);
             }
             finally { EditorUtility.ClearProgressBar(); }
             AssetDatabase.SaveAssets();
@@ -391,13 +392,67 @@ namespace BreadPrototype
             terrain.heightmapPixelError = 1f;
             terrain.basemapDistance = 2000f;
             terrain.drawInstanced = true;
-            terrain.treeDistance = 900f;
-            terrain.treeBillboardDistance = 900f;
+            terrain.treeDistance = v.treeDrawDistance;
+            terrain.treeBillboardDistance = v.treeDrawDistance;   // mesh trees only; the fog hides the cut-off
             terrain.treeMaximumFullLODCount = 10000;
-            terrain.detailObjectDistance = 130f;
+            terrain.detailObjectDistance = 110f;
             terrain.detailObjectDensity = 1f;
             terrain.shadowCastingMode = ShadowCastingMode.TwoSided;
             return terrain;
+        }
+
+        // Trees keep clear of the windmill hill top, the waterfall pool and similar pads (not the high plateau).
+        private static bool OnLandmark(Ctx c, float x, float z)
+        {
+            foreach (VistaPad pad in c.pads)
+                if (pad && pad.isActiveAndEnabled && pad.Height < 20f && pad.Weight(x, z) > 0.05f) return true;
+            return false;
+        }
+
+        private static TreePrototype[] ForestPrototypes(VillageVista v)
+        {
+            if (v.forestTrees == null) return null;
+            var list = new List<TreePrototype>();
+            foreach (GameObject t in v.forestTrees)
+            {
+                // terrain trees need a renderer or an LOD group on the prefab root
+                if (!t || (!t.GetComponent<MeshRenderer>() && !t.GetComponent<LODGroup>())) continue;
+                // terrain trees are drawn instanced when their materials allow it
+                foreach (Renderer rr in t.GetComponentsInChildren<Renderer>())
+                    foreach (Material m in rr.sharedMaterials)
+                        if (m && !m.enableInstancing) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
+                list.Add(new TreePrototype { prefab = t, bendFactor = 0f });
+            }
+            return list.Count > 0 ? list.ToArray() : null;
+        }
+
+        // Small scenery (flowers, tufts, stones) out in the vista fades out by distance: each piece gets a
+        // one-level LOD group that culls it at about decorDrawDistance (bigger pieces stay longer).
+        private static readonly string[] DecorGroups =
+            { "꽃 · 바깥 초원", "돌 · 바깥 초원", "생성됨 · 강가 풀꽃", "생성됨 · 강가 돌", "생성됨 · 물속 돌" };
+
+        public static void SetupDecorCulling(VillageVista v)
+        {
+            float bias = Mathf.Max(QualitySettings.lodBias, 0.01f);
+            foreach (string name in DecorGroups)
+            {
+                Transform group = v.transform.Find(name);
+                if (!group) continue;
+                foreach (Transform t in group)
+                {
+                    Renderer[] rs = t.GetComponentsInChildren<Renderer>();
+                    if (rs.Length == 0) continue;
+                    LODGroup lg = t.GetComponent<LODGroup>();
+                    if (!lg) lg = t.gameObject.AddComponent<LODGroup>();
+                    lg.SetLODs(new[] { new LOD(0.01f, rs) });
+                    lg.RecalculateBounds();
+                    // relative screen height at distance D is size / (2 D tan(fov/2)); about 1.15 D for a 60 degree view
+                    float reach = v.decorDrawDistance * Mathf.Clamp(lg.size / 0.8f, 1f, 2.5f);
+                    float cull = Mathf.Clamp(bias * lg.size / (1.15f * reach), 0.0005f, 0.5f);
+                    lg.SetLODs(new[] { new LOD(cull, rs) });
+                    lg.fadeMode = LODFadeMode.None;
+                }
+            }
         }
 
         // Hand-placed scenery marked VistaGrounded follows the new ground.
@@ -675,7 +730,7 @@ namespace BreadPrototype
         private static void BakeTrees(Ctx c, Terrain terrain)
         {
             VillageVista v = c.v;
-            var protos = TreePrototypes(v);
+            var protos = ForestPrototypes(v) ?? TreePrototypes(v);
             TerrainData data = terrain.terrainData;
             data.treePrototypes = protos;
             var rng = new System.Random(v.seed);
@@ -687,12 +742,15 @@ namespace BreadPrototype
             {
                 float px = x + (R() - 0.5f) * grid * 0.9f, pz = z + (R() - 0.5f) * grid * 0.9f;
                 float d = c.RectDistance(px, pz, out _);
-                if (d < 40f) continue;   // closer in, real village trees stand instead (below)
-                if (c.RiverDistance(px, pz, out _) < c.HalfWidth(px, pz) + 7f) continue;
+                if (d < 10f) continue;
+                if (c.RiverDistance(px, pz, out _) < c.HalfWidth(px, pz) + 6f) continue;
                 if (c.SlopeAt(px, pz) > 0.8f) continue;
-                float forest = SS(0.47f, 0.6f, Fbm(px * 0.011f + 7f, pz * 0.011f + 3f));
-                float p = forest * 0.85f + 0.03f;
-                p *= Mathf.Lerp(0.4f, 1f, SS(40f, 80f, d));
+                if (c.DirtWithSpill(px, pz) > 0.15f) continue;            // paths and worn patches stay open
+                if (OnLandmark(c, px, pz)) continue;
+                float forest = SS(0.43f, 0.58f, Fbm(px * 0.011f + 7f, pz * 0.011f + 3f));
+                float p = forest * 0.95f + 0.05f;
+                // the meadow next to the village keeps only loose groups and a few lone trees
+                p *= Mathf.Lerp(0.18f, 1f, SS(15f, 70f, d));
                 p *= 1f - SS(35f, 60f, c.HeightAt(px, pz)) * 0.6f;   // thinner on the high ridges
                 if (R() > p) continue;
                 float s = Mathf.Lerp(0.75f, 1.35f, R());

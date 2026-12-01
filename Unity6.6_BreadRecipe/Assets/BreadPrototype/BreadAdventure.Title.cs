@@ -38,7 +38,20 @@ namespace BreadPrototype
         private float titleStart;
         private bool titleHelp;
 
+        private int worldMask = ~0;
+
         private float TitleTime => Now - titleStart;
+
+        // The title painting covers the whole screen, so the village under it isn't drawn (no geometry, no shadows).
+        private void HideWorldUnderTitle()
+        {
+            if (view == null) return;
+            if (mode == ScreenMode.Title)
+            {
+                if (view.cullingMask != 0) { worldMask = view.cullingMask; view.cullingMask = 0; }
+            }
+            else if (view.cullingMask == 0) view.cullingMask = worldMask;
+        }
         private float TitleSettledAt => titlePaint.ink[3] + .1f; // both words written
 
         // Shown once when the game starts; afterwards play goes on as it used to (naming or the intro).
