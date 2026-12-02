@@ -47,7 +47,7 @@ namespace BreadPrototype
         private string ShopItemName(int item) => item == ShopTreat ? "펫 간식" : "빵 미끼 접시";
         private string ShopItemArt(int item) => item == ShopTreat ? "shop_pet_treat" : "shop_bait_plate";
         private bool ShopLocked(int item) => item == ShopTreat && (progress.errand != ErrandsDone || progress.pets == 0);
-        private bool ShopOwned(int item) => item == ShopBait && HasBaitDish;
+        private bool ShopOwned(int item) => item != ShopTreat && item != ShopBait && (progress.purchases & (1 << item)) != 0;
 
         private void DrawVillageShop()
         {
@@ -103,11 +103,11 @@ namespace BreadPrototype
 
             string note = item == ShopTreat
                 ? locked ? "펫과 만난 뒤 해금" : $"가진 간식 {progress.treats}개"
-                : owned ? "식물 친구 앞에서 E로 놓아요" : "식물 친구를 부를 수 있어요";
+                : $"가진 접시 {progress.baitDishes}개 · 식물 친구 앞에서 E로 놓아요";
             if (!owned && !locked && !affordable) note = $"코인이 {price - Coins}개 모자라요";
             FitLabel(new Rect(812, 411, 192, 32), note, shopNote, 13);
 
-            bool enabled = !owned && !locked && affordable;
+            bool enabled = !locked && affordable;
             Rect plate = new(822, 448, 179, 52);
             bool hovered = enabled && plate.Contains(pointer);
             Color previous = GUI.color;
