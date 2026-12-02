@@ -87,7 +87,7 @@ namespace BreadPrototype
                 if (anchor.interaction == Interaction.BackDoor) continue;
                 string label = anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
                     ? (Finished ? HomeName + " · OPEN" : HomeName) : anchor.label;
-                if (anchor.interaction == Interaction.Book) label = "연습 작업대";
+                if (anchor.interaction == Interaction.Book) label = "연습테이블";
                 // The furniture an anchor sits under is the station it belongs to.
                 if (anchor.interaction == Interaction.Workbench && bench == null) bench = anchor.point.parent;
                 if (anchor.interaction == Interaction.Book) practiceBench = anchor.point.parent;
