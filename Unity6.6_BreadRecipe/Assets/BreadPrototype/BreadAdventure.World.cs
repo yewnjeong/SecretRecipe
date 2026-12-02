@@ -876,7 +876,7 @@ namespace BreadPrototype
             Save();
         }
 
-        private void FeedCompanion() => FeedPet(progress.activePet, true);
+        private void FeedCompanion() => FeedPet(progress.activePet);
 
         private bool OwnsScarf => (progress.purchases & 1) != 0;
         private bool OwnsPlanter => (progress.purchases & 2) != 0;
@@ -1393,15 +1393,19 @@ namespace BreadPrototype
             companion.position = WalkerStep(companion.position, direction.normalized * (speed * dt), .15f);
         }
 
-        private void FeedPet(int kind, bool treat)
+        private void FeedPet(int kind)
         {
             if (kind < 0 || (progress.pets & (1 << kind)) == 0) return;
-            if (treat ? progress.treats == 0 : progress.samples == 0) return;
-            if (treat) { progress.treats--; progress.treatsFed++; }
-            else progress.samples--;
-            progress.petFullness[kind] = Mathf.Min(100, progress.petFullness[kind] + (treat ? 45 : 25));
+            if (progress.treats <= 0)
+            {
+                Notify("덜컹상회에서 펫 간식을 사 주세요.");
+                return;
+            }
+            progress.treats--;
+            progress.treatsFed++;
+            progress.petFullness[kind] = Mathf.Min(100, progress.petFullness[kind] + 45);
             Save();
-            Notify(Josa(progress.petNames[kind], "이", "가") + " 맛있게 먹었어요!");
+            Notify(Josa(progress.petNames[kind], "이", "가") + " 펫 간식을 맛있게 먹었어요!");
         }
 
         private Vector3 VaryBakerPosition(Transform baker)
