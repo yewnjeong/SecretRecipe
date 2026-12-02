@@ -232,13 +232,17 @@ namespace BreadPrototype
 
         private string Objective()
         {
-            if (!progress.prologue) return $"{HomeName} 연습 작업대에 놓인 편지를 읽어요.";
+            if (!progress.prologue) return $"{HomeName} 연습테이블에 놓인 편지를 읽어요.";
             if (Infiltration && progress.publicVisit) return "손님으로 입장했어요. 매장을 둘러볼 수 있어요.";
             if (Finished) return Josa(HomeName, "이", "가") + " 문을 열었어요. 마을을 자유롭게 둘러보세요.";
             if (progress.quest == 7 && progress.pending == 7) return "작업대에서 별꽃빵을 진열해 가게 문을 열어요.";
             if (OnMission)
             {
                 if (progress.fieldBake) return "빵을 완성했어요. 들키지 않게 빠져나가요.";
+                if (progress.sampleAttempted && !progress.evidenceDisposed && ClueCount() > 0)
+                    return "쪽지를 먼저 버려야 해요.";
+                if (ClueCount() == RequiredClues && !progress.sampleStolen)
+                    return "밑에 시식용 빵을 먹어봐요.";
                 return $"들키지 않고 비법을 알아내요.  쪽지 {ClueCount()} / {RequiredClues}";
             }
             if (progress.pending >= 0 && progress.quest != 7)
@@ -273,7 +277,7 @@ namespace BreadPrototype
                 GUI.color = tint;
                 return;
             }
-            DrawInteractPrompt("[E]  " + (hiding == 1 ? "찬장에서 나오기" : nearest.Text));
+            DrawInteractPrompt("[E]  " + (hiding == 1 ? "바구니에서 나오기" : nearest.Text));
         }
 
 
