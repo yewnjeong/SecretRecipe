@@ -519,22 +519,13 @@ namespace BreadPrototype
             if (choosesTechniques) DrawTechniqueChoices();
             BText("feedback", new Rect(382, 640, 387, 26), bakeNote, feedback);
             // Only allow the recipe's exact ingredient set and, when applicable, exact technique set.
-            bool correctIngredients = ingredientMask == recipe.Ingredients;
-            bool correctTechniques = !choosesTechniques || techniqueMask == recipe.Techniques;
-            // Keep the start control clickable so an incomplete/incorrect selection gives feedback
-            // instead of making the button appear broken or unresponsive.
+            // The player can start kneading with any ingredient/technique selection.
+            // The recipe match is evaluated at the result stage; don't disable this button.
             bool start = BButton("button", new Rect(382, 572, 387, 66), "반죽 시작", true, bakeStart);
             if (start)
             {
-                if (!correctIngredients)
-                    feedback = "레시피에 맞는 재료를 모두 담아 주세요.";
-                else if (!correctTechniques)
-                    feedback = "레시피에 맞는 제조법을 선택해 주세요.";
-                else
-                {
-                    feedback = "";
-                    SetStep(Step.Knead);
-                }
+                feedback = "";
+                SetStep(Step.Knead);
             }
             if (dragIngredient >= 0)
                 Art("icon_" + IngredientArt[dragIngredient], new Rect(pointer.x - 45, pointer.y - 32, 90, 63));
