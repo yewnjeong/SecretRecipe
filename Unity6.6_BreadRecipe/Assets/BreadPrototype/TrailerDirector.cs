@@ -65,6 +65,8 @@ namespace BreadPrototype
         {
             if (game == null) return;
             if (Active) Act(Current);
+#if UNITY_EDITOR
+            // Trailer/capture hotkeys are editor-only. They must never activate in a player build.
             Keyboard keys = Keyboard.current;
             if (keys == null) return;
             if (keys.f9Key.wasPressedThisFrame) SetActive(!Active);
@@ -74,6 +76,7 @@ namespace BreadPrototype
             if (keys.rightBracketKey.wasPressedThisFrame) Play(Index + 1);
             if (keys.leftBracketKey.wasPressedThisFrame) Play(Index - 1);
             if (keys.f10Key.wasPressedThisFrame) Play(Index);
+#endif
         }
 
         public void SetActive(bool on)
