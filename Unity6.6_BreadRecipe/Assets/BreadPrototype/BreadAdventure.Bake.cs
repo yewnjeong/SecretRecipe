@@ -1243,6 +1243,9 @@ namespace BreadPrototype
                 // The pin was cut out of the Figma art (fold_pin_N) and the dough under it filled in (fold_sheet_N).
                 float pinWidth = puzzleIndex == 3 ? 40 : 38.5f;
                 float left = F(puzzleIndex == 3 ? 328 : 308, 0).x, right = F(puzzleIndex == 3 ? 483 : 502, 0).x;
+                // foldPinX defaults to zero, which is outside the canvas and makes the rolling pin impossible to grab.
+                // Place it at the center of the current track the first time the rolling stage is entered.
+                if (foldPinX < left || foldPinX > right) foldPinX = (left + right) * .5f;
                 Rect pin = new(foldPinX - pinWidth / 2, sheet.y, pinWidth, sheet.height);
                 if (pointerDown && new Rect(pin.x - 15, pin.y, pin.width + 30, pin.height).Contains(pointer))
                 {
