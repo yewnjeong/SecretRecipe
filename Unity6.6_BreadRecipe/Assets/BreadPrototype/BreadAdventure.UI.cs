@@ -242,7 +242,7 @@ namespace BreadPrototype
                 if (progress.sampleAttempted && !progress.evidenceDisposed && ClueCount() > 0)
                     return "쪽지를 먼저 버려야 해요.";
                 if (ClueCount() == RequiredClues && !progress.sampleStolen)
-                    return "밑에 시식용 빵을 먹어봐요.";
+                    return "밑에 시식용 빵을 찾아서 먹어봐요.";
                 return $"들키지 않고 비법을 알아내요.  쪽지 {ClueCount()} / {RequiredClues}";
             }
             if (progress.pending >= 0 && progress.quest != 7)
