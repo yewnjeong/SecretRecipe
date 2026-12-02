@@ -416,10 +416,25 @@ namespace BreadPrototype
         private Texture PetPreview(int kind)
         {
             petPreviewSet ??= Resources.Load<PetPreviewSet>("PetPreviewSet");
-            if (petPreviewSet == null || petPreviewSet.models == null || kind >= petPreviewSet.models.Length || petPreviewSet.models[kind] == null) return null;
-            petPreviewCameras ??= new Camera[petPreviewSet.models.Length];
-            petPreviewTextures ??= new RenderTexture[petPreviewSet.models.Length];
+            if (petPreviewSet == null || petPreviewSet.models == null || kind < 0 || kind >= petPreviewSet.models.Length || kind >= PetKinds.Length || petPreviewSet.models[kind] == null) return null;
+
+            // The preview asset can be reloaded/expanded while this component is alive.
+            // Keep the cached arrays in sync with its current model count before indexing.
+            int count = petPreviewSet.models.Length;
+            if (petPreviewCameras == null || petPreviewCameras.Length != count)
+            {
+                var resized = new Camera[count];
+                if (petPreviewCameras != null) System.Array.Copy(petPreviewCameras, resized, Mathf.Min(petPreviewCameras.Length, count));
+                petPreviewCameras = resized;
+            }
+            if (petPreviewTextures == null || petPreviewTextures.Length != count)
+            {
+                var resized = new RenderTexture[count];
+                if (petPreviewTextures != null) System.Array.Copy(petPreviewTextures, resized, Mathf.Min(petPreviewTextures.Length, count));
+                petPreviewTextures = resized;
+            }
             if (petPreviewCameras[kind] == null) BuildPetStage(kind);
+            if (petPreviewCameras[kind] == null || petPreviewTextures[kind] == null) return null;
             petPreviewCameras[kind].enabled = true;
             petPreviewFrame = Time.frameCount;
             return petPreviewTextures[kind];
