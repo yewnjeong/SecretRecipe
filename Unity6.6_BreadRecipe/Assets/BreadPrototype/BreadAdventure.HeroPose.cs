@@ -18,7 +18,7 @@ namespace BreadPrototype
             // The talk (and any shop it led into) is over once the game is back to exploring.
             if (mode == ScreenMode.Explore) talkingToNpc = false;
             heroAnimator.SetBool("Sneaking", mode == ScreenMode.Explore && Sneaking);
-            heroAnimator.SetBool("Talking", talkingToNpc);
+            heroAnimator.SetBool("Talking", talkingToNpc || guestPretending);
         }
 
         private SkinnedMeshRenderer[] heroSkins;
