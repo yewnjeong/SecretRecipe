@@ -51,9 +51,9 @@ namespace BreadPrototype
         {
             "몽글공방의 몽실을 도와 식빵을 굽자.",
             "그믐화덕에 들키지 않고 들어갈 방법을 찾자.",
-            "몽글공방 근처의 두두에게 깜빠뉴 의뢰를 듣자.",
+            "두두를 찾아 깜빠뉴 의뢰를 듣자.",
             "구름카페의 시식 행사에서 접기 기술을 배우자.",
-            "구름카페 근처의 와앙에게 버터 결 식빵 의뢰를 듣자.",
+            "와앙을 찾아 버터 결 식빵 의뢰를 듣자.",
             "비밀정원에 들키지 않고 들어갈 방법을 찾자.",
             "비밀정원 근처의 밤톨에게 의뢰를 듣자.",
             "{0}에서 별꽃빵을 완성해 진열하자."
@@ -76,6 +76,8 @@ namespace BreadPrototype
             public int quest, learned, failures, clues, room, errand, finds, purchases, coinsSpent, treats, treatsFed;
             public int pending = -1;
             public int samples, goodwill, dailyDate, dailyKind, dailyState, dailyScore, dailyCoins, promotedToday, befriendedToday;
+            public int baitDishes;
+            public bool sampleAttempted;
             // Bit per fallen chair stood back up for the plaza clean-up errand.
             public int chairsFixed;
             public int[] practiceSuccesses = new int[8];
@@ -178,7 +180,7 @@ namespace BreadPrototype
         }
 
         private void ShowIntro()
-            => Show($"오래 비어 있던 작은 빵집, {HomeName}. 연습 작업대에 몽글공방의 편지가 놓여 있다.\n\n가까이 가서 E 키로 편지를 읽어 보자.");
+            => Show($"오래 비어 있던 작은 빵집, {HomeName}. 연습테이블에 몽글공방의 편지가 놓여 있다.\n\n가까이 가서 E 키로 편지를 읽어 보자.");
 
         private void BeginNaming(string player, string shop)
         {
@@ -220,6 +222,11 @@ namespace BreadPrototype
             {
                 progress.room = (int)Room.Home;
                 progress.position = Arrival(Room.Home);
+            }
+            if (progress.baitDishes == 0 && (progress.purchases & (1 << 3)) != 0)
+            {
+                progress.baitDishes = 1;
+                progress.purchases &= ~(1 << 3);
             }
             progress.quest = Mathf.Clamp(progress.quest, 0, Recipes.Length);
             progress.room = Mathf.Clamp(progress.room, 0, ShopNames.Length - 1);
