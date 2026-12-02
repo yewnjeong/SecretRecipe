@@ -89,9 +89,6 @@ namespace BreadPrototype
         {
             bool done = progress.errand > RowErrand(row) || progress.errand >= ErrandsDone;
             // Errands read "<place>의 <item>"; the board names the item and gives the place once it's taken.
-            string item = row < 3 ? Errands[row] : "", place = "";
-            int split = item.LastIndexOf("의 ", System.StringComparison.Ordinal);
-            if (split > 0) { place = item[..split]; item = item[(split + 2)..]; }
             string task = row < 3 ? "마을에서 " + new[] { "진저브레드쿠키", "리본", "도토리" }[row] + Josa(new[] { "진저브레드쿠키", "리본", "도토리" }[row], "을", "를") + " 찾아주세요." : "쓰러진 의자를 세워 주세요.";
             if (done) return task + "\n해결한 의뢰예요. 고마워요!";
             if (row != current) return task + "\n앞의 의뢰를 끝내면 열려요.";
@@ -99,7 +96,7 @@ namespace BreadPrototype
             if (progress.errand == 0) return task + "\n의뢰를 받고 찾으러 가요.";
             if (row == 3)
                 return ChairsLeft == 0 ? "의자를 모두 세웠어요!\n알려 주면 6코인을 받아요." : $"{task}\n세운 의자 {ChairCount - ChairsLeft} / {ChairCount}";
-            return CanAdvanceErrand ? task + "\n돌려주면 6코인을 받아요." : task + $"\n{place}에 있어요.";
+            return CanAdvanceErrand ? task + "\n돌려주면 6코인을 받아요." : task;
         }
     }
 }
