@@ -189,6 +189,7 @@ namespace BreadPrototype
             obstacles.Clear();
             spots.Clear();
             hiding = 0;
+            guestPretending = false;
             guard = bench = resultModel = null;
             practiceBench = null;
             caughtUntil = 0;
@@ -1469,20 +1470,61 @@ namespace BreadPrototype
                 Box("밀가루 선반", shelf + Vector3.up*.68f, new(2,1.36f,.85f), Wood, true);
                 Box("선반 상판", shelf + Vector3.up*1.37f, new(2.12f,.09f,.95f), Cream);
             }
-            // One cupboard near each group of notes, so the siren never leaves the thief without cover.
+            // Three hide points: the Baguette shop uses cupboards; the Secret Garden uses guest chairs.
             foreach (Vector3 hideout in new[] { new Vector3(-5.7f,0,-3.3f), new Vector3(5.7f,0,-3.3f), new Vector3(-5.6f,0,3.6f) })
             {
-                Transform cupboard = Box("숨는 바구니", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
-                AddSpot(hideout + Vector3.back*.55f, "바구니에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
+                if (room == Room.Dessert)
+                {
+                    TrackRoomProp(Box("손님용 의자 좌판", hideout + Vector3.up*.48f, new(.82f,.14f,.72f), C("#B88759")));
+                    TrackRoomProp(Box("손님용 의자 등받이", hideout + new Vector3(0,.92f,.28f), new(.82f,.78f,.13f), C("#A8754A")));
+                    for (int leg = 0; leg < 4; leg++)
+                    {
+                        float x = (leg % 2 == 0 ? -.31f : .31f);
+                        float z = (leg < 2 ? -.25f : .25f);
+                        TrackRoomProp(Box("손님용 의자 다리", hideout + new Vector3(x,.22f,z), new(.1f,.44f,.1f), C("#93613E")));
+                    }
+                    AddSpot(hideout + Vector3.back*.72f, "의자에 앉아 손님인 척하기", Interaction.Hide, ToggleHide);
+                }
+                else
+                {
+                    Transform cupboard = Box("숨는 바구니", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
+                    AddSpot(hideout + Vector3.back*.55f, "바구니에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
+                }
             }
             Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
+            GameObject[] cluePapers = new GameObject[RequiredClues];
             for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
             {
                 int bit = 1 << i;
                 if ((progress.clues & bit) != 0) continue;
                 var paper = Box("쪽지", clues[i] + Vector3.up*.17f, new(.48f,.15f,.36f), C("#F6D46F"));
+                cluePapers[i] = paper;
                 int index = i;
                 AddSpot(clues[i], "쪽지 줍기", Interaction.Clue, () => CollectClue(index, paper), i, paper.transform, paper);
+            }
+            // If the Garden layout has no authored siren spots, create one per note so its alarm
+            // / silence / chase sequence is identical to the Grime Oven's.
+            if (room == Room.Dessert && !roomSpots.Any(s => s != null && s.kind == RoomSpotKind.Siren))
+            {
+                var generated = new List<RoomSpot>();
+                for (int i = 0; i < cluePapers.Length; i++)
+                {
+                    if (cluePapers[i] == null) continue;
+                    Vector3 bellPosition = clues[i] + new Vector3(.72f,.52f,.25f);
+                    GameObject bell = Primitive(PrimitiveType.Cylinder, "사이렌", bellPosition, new(.28f,.5f,.28f), C("#D9A45E"));
+                    TrackRoomProp(bell);
+                    RoomSpot siren = bell.AddComponent<RoomSpot>();
+                    siren.kind = RoomSpotKind.Siren;
+                    siren.clue = cluePapers[i];
+                    generated.Add(siren);
+                }
+                if (generated.Count > 0)
+                {
+                    RoomSpot[] combined = new RoomSpot[roomSpots.Length + generated.Count];
+                    Array.Copy(roomSpots, combined, roomSpots.Length);
+                    generated.CopyTo(combined, roomSpots.Length);
+                    roomSpots = combined;
+                }
             }
             patrol = room == Room.Baguette
                 ? new[] { new Vector3(-4,0,4.35f), new Vector3(.45f,0,4.35f), new Vector3(.45f,0,-2.6f), new Vector3(-4,0,-2.6f) }
@@ -1502,6 +1544,23 @@ namespace BreadPrototype
         private void ToggleHide()
         {
             hiding = 1 - hiding;
+            if (room == Room.Dessert)
+            {
+                // Keep the avatar visible in the Garden, but freeze movement and suppress patrol detection
+                // just like hiding in the Baguette shop. The existing controller has no seated animation.
+                guestPretending = hiding == 1;
+                hero.gameObject.SetActive(true);
+                if (hiding == 1)
+                {
+                    Spot chair = Nearest();
+                    if (chair != null) hero.position = chair.Position;
+                    Sfx("chair");
+                    Notify("의자에 앉아 손님인 척해요. E 키로 일어나기.");
+                }
+                else Notify("손님인 척하기를 그만뒀어요.");
+                return;
+            }
+            guestPretending = false;
             hero.gameObject.SetActive(hiding == 0);
             Notify(hiding == 1 ? "바구니에 숨었어요. E 키로 나오기." : "바구니에서 나왔어요.");
         }
