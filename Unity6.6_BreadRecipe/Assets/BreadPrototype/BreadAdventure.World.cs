@@ -1112,7 +1112,10 @@ namespace BreadPrototype
             }
             // If the Garden layout has no authored siren spots, create one per note so its alarm
             // / silence / chase sequence is identical to the Grime Oven's.
-            if (room == Room.Dessert && !roomSpots.Any(s => s != null && s.kind == RoomSpotKind.Siren))
+            bool hasSceneSiren = false;
+            foreach (RoomSpot existingSpot in roomSpots)
+                if (existingSpot != null && existingSpot.kind == RoomSpotKind.Siren) { hasSceneSiren = true; break; }
+            if (room == Room.Dessert && !hasSceneSiren)
             {
                 var generated = new List<RoomSpot>();
                 for (int i = 0; i < cluePapers.Length; i++)
