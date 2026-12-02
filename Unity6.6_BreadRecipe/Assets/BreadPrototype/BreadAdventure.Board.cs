@@ -92,7 +92,7 @@ namespace BreadPrototype
             string item = row < 3 ? Errands[row] : "", place = "";
             int split = item.LastIndexOf("의 ", System.StringComparison.Ordinal);
             if (split > 0) { place = item[..split]; item = item[(split + 2)..]; }
-            string task = row < 3 ? Josa(item, "을", "를") + " 찾아 주세요." : "쓰러진 의자를 세워 주세요.";
+            string task = row < 3 ? "마을에서 " + new[] { "진저브레드쿠키", "리본", "도토리" }[row] + Josa(new[] { "진저브레드쿠키", "리본", "도토리" }[row], "을", "를") + " 찾아주세요." : "쓰러진 의자를 세워 주세요.";
             if (done) return task + "\n해결한 의뢰예요. 고마워요!";
             if (row != current) return task + "\n앞의 의뢰를 끝내면 열려요.";
             // Second lines stay short so the text never runs into the button (two lines fit the box).
