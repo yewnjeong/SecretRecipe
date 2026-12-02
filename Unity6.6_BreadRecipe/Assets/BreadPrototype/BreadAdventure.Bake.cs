@@ -518,7 +518,10 @@ namespace BreadPrototype
 
             if (choosesTechniques) DrawTechniqueChoices();
             BText("feedback", new Rect(382, 640, 387, 26), bakeNote, feedback);
-            GUI.enabled = ingredientMask != 0;
+            // Only allow the recipe's exact ingredient set and, when applicable, exact technique set.
+            bool correctIngredients = ingredientMask == recipe.Ingredients;
+            bool correctTechniques = !choosesTechniques || techniqueMask == recipe.Techniques;
+            GUI.enabled = correctIngredients && correctTechniques;
             bool start = BButton("button", new Rect(382, 572, 387, 66), "반죽 시작", true, bakeStart);
             GUI.enabled = true;
             if (start)
@@ -566,10 +569,10 @@ namespace BreadPrototype
                 BText("tech_title", new Rect(385, 440, 385, 24), bakeSmall, "제조법을 눌러 역할에 맞는 기술을 지정하세요.", true);
                 for (int i = 0; i < Roles.Length; i++)
                 {
-                    int row = (i + 2) % Roles.Length;
+                    int row = i;
                     float y = 466 + i * 24;
                     BText("role_" + i, new Rect(385, y, 120, 22), bakeSmall, Roles[row]);
-                    // With the role label hidden in the editor, the chip names its role until a technique is picked.
+                    // Keep each role paired with its matching technique index.
                     string unset = BakeHidden("role_" + i) ? Roles[row] : "기술 고르기";
                     string choice = roleChoices[row] < 0 ? unset : Techniques[roleChoices[row]];
                     if (BakeChip(i, new Rect(505, y, 265, 22), choice, roleChoices[row] >= 0))
