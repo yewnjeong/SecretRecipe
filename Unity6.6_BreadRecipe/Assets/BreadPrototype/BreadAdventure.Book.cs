@@ -377,8 +377,8 @@ namespace BreadPrototype
             if (L(s, "pet_bar_" + k) is UiLayout.Layer bar && affinity > 0)
                 BookImage(s, "pet_fill_" + k, at: new Rect(bar.x, bar.y, bar.w * affinity, bar.h));
             bool walking = progress.activePet == k;
-            bool canFeed = (progress.treats > 0 || progress.samples > 0) && fullness < 100;
-            if (PetButton(s, k, 0, "간식 주기", canFeed)) FeedPet(k, progress.treats > 0);
+            bool canFeed = progress.treats > 0 && fullness < 100;
+            if (PetButton(s, k, 0, "간식 주기", canFeed)) FeedPet(k);
             if (PetButton(s, k, 1, "펫 두기", walking)) SetActivePet(-1);
             if (PetButton(s, k, 2, walking ? "산책 중" : "산책 하기", !walking)) SetActivePet(k);
         }
