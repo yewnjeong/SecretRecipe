@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace BreadPrototype
 {
-    // 연습 작업대, laid out in the UI layout editor (UI_Editor/layout.json, screen "연습 작업대").
+    // 연습테이블, laid out in the UI layout editor (UI_Editor/layout.json, screen "연습테이블").
     // Left page: a scrolling list of recipe tapes (bread picture, name, successes). Right page: the chosen
     // recipe's picture, where it came from, difficulty, a short description and the start button.
     public sealed partial class BreadAdventure
