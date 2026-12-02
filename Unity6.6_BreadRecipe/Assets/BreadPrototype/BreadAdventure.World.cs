@@ -1100,16 +1100,15 @@ namespace BreadPrototype
                 TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
             spots.Add(new Spot(Entrance,SneakWay + "로 빠져나가기",SneakOut,0));
             Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
+            // The note visuals and pickup points are authored in the scene as Paper.prefab anchors.
+            // Do not create runtime Cube stand-ins here: BindLayout already registers the pickup
+            // interaction and toggles each authored paper according to clue progress.
             GameObject[] cluePapers = new GameObject[RequiredClues];
-            for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
-            {
-                int bit = 1 << i;
-                if ((progress.clues & bit) != 0) continue;
-                var paper = Box("쪽지", clues[i] + Vector3.up*.17f, new(.48f,.15f,.36f), C("#F6D46F"));
-                cluePapers[i] = paper;
-                int index = i;
-                AddSpot(clues[i], "쪽지 줍기", Interaction.Clue, () => CollectClue(index, paper), i, paper.transform, paper);
-            }
+            if (HasLayout && layouts[(int)room]?.anchors != null)
+                foreach (Anchor anchor in layouts[(int)room].anchors)
+                    if (anchor.interaction == Interaction.Clue && anchor.argument >= 0 &&
+                        anchor.argument < cluePapers.Length)
+                        cluePapers[anchor.argument] = anchor.prop;
             // If the Garden layout has no authored siren spots, create one per note so its alarm
             // / silence / chase sequence is identical to the Grime Oven's.
             bool hasSceneSiren = false;
