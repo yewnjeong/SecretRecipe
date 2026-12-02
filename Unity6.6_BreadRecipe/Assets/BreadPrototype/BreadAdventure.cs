@@ -61,7 +61,7 @@ namespace BreadPrototype
         private static readonly string[] PetKinds = { "새싹", "꽃새싹" };
         private const int NameLimit = 10, BaitsToBefriend = 3;
         private const float HungryLevel = 25, FullnessLossPerSecond = 100f / 600;
-        private static readonly string[] Ingredients = { "밀가루", "물", "이스트", "버터", "딸기 크림", "소금" };
+        private static readonly string[] Ingredients = { "밀가루", "물", "이스트", "버터", "딸기 크림", "소금", "설탕", "기름" };
         private static readonly string[] Techniques = { "부드러운 발효", "바삭한 굽기", "버터 층 접기", "달콤한 필링" };
         private static readonly string[] Roles = { "폭신한 반죽", "바삭한 별 장식", "버터 결", "딸기 필링" };
         private static readonly int[] BasicRecipes = { 0, 1, 3, 5 };
