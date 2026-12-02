@@ -277,7 +277,11 @@ namespace BreadPrototype
                 GUI.color = tint;
                 return;
             }
-            DrawInteractPrompt("[E]  " + (hiding == 1 ? "바구니에서 나오기" : nearest.Text));
+            // Normalize legacy scene/prefab prompt text so old "찬장" labels never leak into the live HUD.
+            string promptText = hiding == 1 ? "바구니에서 나오기" : nearest.Text;
+            promptText = promptText.Replace("찬장에 숨기", "바구니에 숨기")
+                .Replace("찬장에서 나오기", "바구니에서 나오기");
+            DrawInteractPrompt("[E]  " + promptText);
         }
 
 
