@@ -7,7 +7,7 @@ namespace BreadPrototype
     // same art (UI_Editor/tools/make_stamp_keys.py) so the random sequence can be drawn on top.
     public sealed partial class BreadAdventure
     {
-        private static readonly string[] StampPlaces = { "서쪽 골목", "북쪽 과수원 길", "동쪽 덜컹상회 뒤뜰" };
+        private static readonly string[] StampPlaces = { "구름카페 근처", "몽글공방 근처", "덜컹상회 근처" };
         // Left edge of each baked key on screen (panel at 293,70; keys 70x71 at y 467, cut with a 3px margin).
         private static readonly float[] StampKeyLefts = { 397, 500, 603, 705, 808 };
 
