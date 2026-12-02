@@ -48,7 +48,7 @@ namespace BreadPrototype
         private Transform homePlanter;
         private readonly Dictionary<Transform, Vector3> bakerHomes = new();
         private readonly int[] shopVisits = new int[ShopNames.Length];
-        private static readonly string[] Errands = { "광장 서쪽 골목의 진저브레드 쿠키", "카페 뒤뜰의 리본", "마을 동쪽 길의 도토리" };
+        private static readonly string[] Errands = { "진저브레드쿠키", "리본", "도토리" };
         private static readonly Vector3[] ErrandLocations = { new(-15,0,4), new(-8,0,14), new(27,0,9) };
         private static readonly Vector3[] PlazaErrandLocations = { new(-17.8f,0,4.8f), new(-14.6f,0,-7.2f), new(27,0,9) };
         private static readonly Vector3[] HiddenPassages = { new(13.3f,0,2.3f), new(4.8f,0,10.85f) };
