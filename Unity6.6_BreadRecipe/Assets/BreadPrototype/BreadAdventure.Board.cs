@@ -89,7 +89,7 @@ namespace BreadPrototype
         {
             bool done = progress.errand > RowErrand(row) || progress.errand >= ErrandsDone;
             // Errands read "<place>의 <item>"; the board names the item and gives the place once it's taken.
-            string task = row < 3 ? "마을에서 " + new[] { "진저브레드쿠키", "리본", "도토리" }[row] + Josa(new[] { "진저브레드쿠키", "리본", "도토리" }[row], "을", "를") + " 찾아주세요." : "쓰러진 의자를 세워 주세요.";
+            string task = row < 3 ? "마을에서 " + Josa(new[] { "진저브레드쿠키", "리본", "도토리" }[row], "을", "를") + " 찾아주세요." : "쓰러진 의자를 세워 주세요.";
             if (done) return task + "\n해결한 의뢰예요. 고마워요!";
             if (row != current) return task + "\n앞의 의뢰를 끝내면 열려요.";
             // Second lines stay short so the text never runs into the button (two lines fit the box).
