@@ -8,7 +8,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure
     {
         private Animator heroAnimator;
-        private bool talkingToNpc;
+        private bool talkingToNpc, guestPretending;
 
         private void UpdateHeroPose()
         {
