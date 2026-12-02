@@ -69,7 +69,7 @@ namespace BreadPrototype
         private static readonly string[] DailyNames = { "마을 산책 도장", "갓 구운 빵 홍보", "식물 친구 만나기" };
         private static readonly string[] DailyHints =
         {
-            "서쪽 골목, 북쪽 과수원 길, 동쪽 덜컹상회 뒤뜰에서 산책 도장을 찍어요.",
+            "구름카페 근처, 몽글공방 근처, 덜컹상회 근처에서 산책 도장을 찍어요.",
             "마을을 걷는 주민 두 명에게 직접 구운 빵을 한 조각씩 건네요.",
             "식물 친구에게 다가가 E로 빵 미끼를 놓고, 다가올 때까지 기다려요."
         };
@@ -862,14 +862,15 @@ namespace BreadPrototype
         private int Coins => Mathf.Max(0, 6 + progress.quest*2 + Mathf.Max(0,progress.errand-1)*6 + progress.dailyCoins
             + progress.goodwill/3 - progress.coinsSpent);
         private static readonly int[] ShopPrices = { 5, 7, 3, 6 };
-        private bool HasBaitDish => (progress.purchases & (1 << 3)) != 0;
+        private bool HasBaitDish => progress.baitDishes > 0;
 
         private void BuyVillageItem(int item)
         {
             bool owned = (progress.purchases & (1 << item)) != 0;
-            if (Coins < ShopPrices[item] || (item != 2 && owned) || (item == 2 && progress.pets == 0)) return;
+            if (Coins < ShopPrices[item] || (item != 2 && item != 3 && owned) || (item == 2 && progress.pets == 0)) return;
             progress.coinsSpent += ShopPrices[item];
             if (item == 2) progress.treats++;
+            else if (item == 3) progress.baitDishes++;
             else progress.purchases |= 1 << item;
             Save();
         }
@@ -1130,7 +1131,9 @@ namespace BreadPrototype
                     "버릴 게 아직 없어요.",() =>
                     {
                         progress.evidenceDisposed = true;
+                        progress.sampleAttempted = false;
                         Notify("주머니 속 쪽지를 몰래 버렸어요.");
+                        Save();
                     }, () => WobbleLid(lid));
             }
             if (!progress.sampleStolen)
@@ -1154,6 +1157,7 @@ namespace BreadPrototype
                 AddStealthTask(tray,"시식용 빵 훔치기",() => true,"",() =>
                     {
                         progress.sampleStolen = true;
+                        progress.sampleAttempted = true;
                         sample.SetActive(false);
                         // Holding the owner's notes while stealing gives the thief away.
                         if (ClueCount() > 0 && !progress.evidenceDisposed) StartScolding();
@@ -1405,7 +1409,7 @@ namespace BreadPrototype
                 Transform stand = Box("도감 받침", book + Vector3.up*.43f, new(1.25f,.85f,.8f), Wood, true).transform;
                 Box("레시피 도감", book + Vector3.up*.92f, new(.72f,.14f,.5f), accent).transform.SetParent(stand, true);
                 practiceBench = stand;
-                AddSpot(book + Vector3.back*.65f, "연습 작업대", Interaction.Book, UsePracticeBench, parent: stand);
+                AddSpot(book + Vector3.back*.65f, "연습테이블", Interaction.Book, UsePracticeBench, parent: stand);
                 if (Finished) MakeResultModel(7);
                 return;
             }
@@ -1468,8 +1472,8 @@ namespace BreadPrototype
             // One cupboard near each group of notes, so the siren never leaves the thief without cover.
             foreach (Vector3 hideout in new[] { new Vector3(-5.7f,0,-3.3f), new Vector3(5.7f,0,-3.3f), new Vector3(-5.6f,0,3.6f) })
             {
-                Transform cupboard = Box("숨는 찬장", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
-                AddSpot(hideout + Vector3.back*.55f, "찬장에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
+                Transform cupboard = Box("숨는 바구니", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
+                AddSpot(hideout + Vector3.back*.55f, "바구니에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
             }
             Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
             for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
@@ -1499,7 +1503,7 @@ namespace BreadPrototype
         {
             hiding = 1 - hiding;
             hero.gameObject.SetActive(hiding == 0);
-            Notify(hiding == 1 ? "찬장에 숨었어요. E 키로 나오기." : "찬장에서 나왔어요.");
+            Notify(hiding == 1 ? "바구니에 숨었어요. E 키로 나오기." : "바구니에서 나왔어요.");
         }
 
         private void CollectClue(int index, GameObject paper)
@@ -1508,21 +1512,19 @@ namespace BreadPrototype
             string[] notes = room == Room.Baguette
                 ? new[] { "발효시킨 담백한 반죽, 끝맛은 살짝 짭짤하게", "길게 빚어서 겉은 바삭하게" }
                 : new[] { "발효 없이 만드는 고소한 시트", "상큼한 과일 맛은 가운데에", "단맛은 속 재료에서만 내기" };
+            RoomSpot siren = SirenFor(paper, paper != null ? paper.transform.position : hero.position);
+            if (siren != null && !silencedSirens.Contains(siren))
+            {
+                StartCoroutine(RingMotion(siren.transform));
+                alarmClues |= 1 << index;
+                foreach (Watch watch in watches) MakeAngry(watch);
+                Notify("사이렌이 울렸어요! 사이렌을 먼저 꺼보세요");
+                Save();
+                return; // Keep the note available; no clue is awarded until the siren is off.
+            }
             progress.clues |= 1 << index;
             if (paper != null) paper.SetActive(false);
-            // The note is wired to a bell placed in the scene. Unless the thief switched it off first,
-            // it rings and everyone on patrol storms over, angry, straight at the thief.
-            RoomSpot siren = SirenFor(paper, paper != null ? paper.transform.position : hero.position);
-            if (siren != null && silencedSirens.Contains(siren))
-            {
-                Notify("사이렌은 조용해요.  단서 · " + notes[index]);
-                Save();
-                return;
-            }
-            if (siren != null) StartCoroutine(RingMotion(siren.transform));
-            alarmClues |= 1 << index;
-            foreach (Watch watch in watches) MakeAngry(watch);
-            Notify("삐용삐용! 사이렌이 울렸어요. 숨어요!  단서 · " + notes[index]);
+            Notify("단서 · " + notes[index]);
             Save();
         }
 
@@ -1618,7 +1620,7 @@ namespace BreadPrototype
                 {
                     scolding = false;
                     progress.sampleStolen = false;
-                    Scold(watch.Body, "내 쪽지를 몰래 들고 다니면서 빵까지 훔치다니! 빵은 돌려받을게. 썩 나가!");
+                    Scold(watch.Body, "쪽지를 먼저 버려야 해! 빵은 돌려받을게. 썩 나가!");
                     return;
                 }
                 if (watch.Angry && alarmClues != 0)
@@ -2210,6 +2212,8 @@ namespace BreadPrototype
                 baitTarget = walker;
             }
             if (baitTarget == null) { Notify("식물 친구 가까이에서 놓아 보세요."); return; }
+            progress.baitDishes--;
+            Save();
             baitDish = Primitive(PrimitiveType.Cylinder,"빵 미끼 접시",hero.position + Vector3.up*.07f,
                 new(.5f,.035f,.5f),Cream,roomProps);
             Primitive(PrimitiveType.Sphere,"미끼 빵",new(0,1.2f,0),new(.55f,.7f,.55f),Gold,baitDish.transform);
@@ -2343,7 +2347,7 @@ namespace BreadPrototype
                 }
                 return;
             }
-            if (!progress.prologue) { Notify("먼저 연습 작업대 위의 편지를 읽어 보세요."); return; }
+            if (!progress.prologue) { Notify("먼저 연습테이블 위의 편지를 읽어 보세요."); return; }
             if (Finished || room != Current.Kitchen) { Notify("현재 의뢰에 필요한 작업대가 아니에요."); return; }
             if (progress.pending == progress.quest && progress.quest == 7)
             {
