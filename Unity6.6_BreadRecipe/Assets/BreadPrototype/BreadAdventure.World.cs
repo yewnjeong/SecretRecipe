@@ -1099,6 +1099,42 @@ namespace BreadPrototype
             if (RoomSpotHere(RoomSpotKind.Vent) == null)
                 TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
             spots.Add(new Spot(Entrance,SneakWay + "로 빠져나가기",SneakOut,0));
+            Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
+            GameObject[] cluePapers = new GameObject[RequiredClues];
+            for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
+            {
+                int bit = 1 << i;
+                if ((progress.clues & bit) != 0) continue;
+                var paper = Box("쪽지", clues[i] + Vector3.up*.17f, new(.48f,.15f,.36f), C("#F6D46F"));
+                cluePapers[i] = paper;
+                int index = i;
+                AddSpot(clues[i], "쪽지 줍기", Interaction.Clue, () => CollectClue(index, paper), i, paper.transform, paper);
+            }
+            // If the Garden layout has no authored siren spots, create one per note so its alarm
+            // / silence / chase sequence is identical to the Grime Oven's.
+            if (room == Room.Dessert && !roomSpots.Any(s => s != null && s.kind == RoomSpotKind.Siren))
+            {
+                var generated = new List<RoomSpot>();
+                for (int i = 0; i < cluePapers.Length; i++)
+                {
+                    if (cluePapers[i] == null) continue;
+                    Vector3 bellPosition = clues[i] + new Vector3(.72f,.52f,.25f);
+                    GameObject bell = Primitive(PrimitiveType.Cylinder, "사이렌", bellPosition, new(.28f,.5f,.28f), C("#D9A45E"));
+                    TrackRoomProp(bell);
+                    RoomSpot siren = bell.AddComponent<RoomSpot>();
+                    siren.kind = RoomSpotKind.Siren;
+                    siren.clue = cluePapers[i];
+                    generated.Add(siren);
+                }
+                if (generated.Count > 0)
+                {
+                    RoomSpot[] combined = new RoomSpot[roomSpots.Length + generated.Count];
+                    Array.Copy(roomSpots, combined, roomSpots.Length);
+                    generated.CopyTo(combined, roomSpots.Length);
+                    roomSpots = combined;
+                }
+            }
+
             // Reaching a bell before its note lets the thief switch it off; the note can then be taken quietly.
             if (ClueCount() < RequiredClues)
                 foreach (RoomSpot spot in roomSpots)
@@ -1489,41 +1525,6 @@ namespace BreadPrototype
                 {
                     Transform cupboard = Box("숨는 바구니", hideout + Vector3.up*.85f, new(1.15f,1.7f,.72f), Accents[(int)room - 1], true).transform;
                     AddSpot(hideout + Vector3.back*.55f, "바구니에 숨기", Interaction.Hide, ToggleHide, parent: cupboard);
-                }
-            }
-            Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
-            GameObject[] cluePapers = new GameObject[RequiredClues];
-            for (int i = 0; i < RequiredClues && (OnMission || !Application.isPlaying); i++)
-            {
-                int bit = 1 << i;
-                if ((progress.clues & bit) != 0) continue;
-                var paper = Box("쪽지", clues[i] + Vector3.up*.17f, new(.48f,.15f,.36f), C("#F6D46F"));
-                cluePapers[i] = paper;
-                int index = i;
-                AddSpot(clues[i], "쪽지 줍기", Interaction.Clue, () => CollectClue(index, paper), i, paper.transform, paper);
-            }
-            // If the Garden layout has no authored siren spots, create one per note so its alarm
-            // / silence / chase sequence is identical to the Grime Oven's.
-            if (room == Room.Dessert && !roomSpots.Any(s => s != null && s.kind == RoomSpotKind.Siren))
-            {
-                var generated = new List<RoomSpot>();
-                for (int i = 0; i < cluePapers.Length; i++)
-                {
-                    if (cluePapers[i] == null) continue;
-                    Vector3 bellPosition = clues[i] + new Vector3(.72f,.52f,.25f);
-                    GameObject bell = Primitive(PrimitiveType.Cylinder, "사이렌", bellPosition, new(.28f,.5f,.28f), C("#D9A45E"));
-                    TrackRoomProp(bell);
-                    RoomSpot siren = bell.AddComponent<RoomSpot>();
-                    siren.kind = RoomSpotKind.Siren;
-                    siren.clue = cluePapers[i];
-                    generated.Add(siren);
-                }
-                if (generated.Count > 0)
-                {
-                    RoomSpot[] combined = new RoomSpot[roomSpots.Length + generated.Count];
-                    Array.Copy(roomSpots, combined, roomSpots.Length);
-                    generated.CopyTo(combined, roomSpots.Length);
-                    roomSpots = combined;
                 }
             }
             patrol = room == Room.Baguette
