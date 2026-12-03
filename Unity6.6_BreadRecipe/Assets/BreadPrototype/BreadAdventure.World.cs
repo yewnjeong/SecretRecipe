@@ -42,6 +42,9 @@ namespace BreadPrototype
         private readonly Collider[] overlapHits = new Collider[32];
         private readonly RaycastHit[] groundHits = new RaycastHit[16];
         private VillageSpot[] villageSpots = Array.Empty<VillageSpot>();
+        // Capture the exact tower-window world position before switching into the Garden scene.
+        private Vector3 secretGardenReturnPoint;
+        private bool hasSecretGardenReturnPoint;
         private readonly Dictionary<Transform, Vector3> sceneHomes = new();
         private float guestWarningUntil;
         private Transform roomProps;
@@ -1000,8 +1003,10 @@ namespace BreadPrototype
         private Vector3 PassageOutside(Room destination)
         {
             if (SecretEntrance(destination) is VillageSpot entrance)
-                // 비밀정원은 탑 창문으로 들어간 바로 그 지점에서 다시 나오도록 한다.
-                return destination == Room.Dessert ? entrance.transform.position : entrance.ExitPosition;
+                // 비밀정원은 진입 순간 저장한 탑 창문 좌표로 돌아간다.
+                return destination == Room.Dessert && hasSecretGardenReturnPoint
+                    ? secretGardenReturnPoint
+                    : destination == Room.Dessert ? entrance.transform.position : entrance.ExitPosition;
             int index = destination == Room.Dessert ? 1 : 0;
             int shop = (int)destination - 1;
             return BackDoor(shop) + HiddenPassages[index] - (Shops[shop] + Vector3.forward * 2.5f);
@@ -1037,6 +1042,12 @@ namespace BreadPrototype
         // 그믐화덕's bookshelf slides aside; 비밀정원 is entered through the tower window at the top of the stairs.
         private void SneakIn(VillageSpot entrance, Room destination)
         {
+            // Enter() 전, 마을에 있는 창문 위치를 월드 좌표로 보존한다.
+            if (destination == Room.Dessert)
+            {
+                secretGardenReturnPoint = entrance.transform.position;
+                hasSecretGardenReturnPoint = true;
+            }
             DoorSound(false);
             entrance.Open();
             Vector3 facing = Flat(entrance.transform.forward);
@@ -1961,6 +1972,8 @@ namespace BreadPrototype
             if (escaped) Complete();
             progress.publicVisit = false;
             Enter(Room.Village,arrival,preserveArrival:sneaking);
+            if (room == Room.Village && sneaking && index == (int)Room.Dessert - 1)
+                hasSecretGardenReturnPoint = false;
             // The way out closes behind the player.
             if (entrance != null)
             {
