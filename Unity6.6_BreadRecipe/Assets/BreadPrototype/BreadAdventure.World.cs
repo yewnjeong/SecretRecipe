@@ -999,7 +999,9 @@ namespace BreadPrototype
 
         private Vector3 PassageOutside(Room destination)
         {
-            if (SecretEntrance(destination) is VillageSpot entrance) return entrance.ExitPosition;
+            if (SecretEntrance(destination) is VillageSpot entrance)
+                // 비밀정원은 탑 창문으로 들어간 바로 그 지점에서 다시 나오도록 한다.
+                return destination == Room.Dessert ? entrance.transform.position : entrance.ExitPosition;
             int index = destination == Room.Dessert ? 1 : 0;
             int shop = (int)destination - 1;
             return BackDoor(shop) + HiddenPassages[index] - (Shops[shop] + Vector3.forward * 2.5f);
