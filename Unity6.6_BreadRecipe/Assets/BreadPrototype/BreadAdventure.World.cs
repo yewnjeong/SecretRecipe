@@ -155,7 +155,7 @@ namespace BreadPrototype
             hero = Creature("빵도둑", C("#ECA76D"), C("#6F8483"), transform);
         }
 
-        private void Enter(Room destination, Vector3 arrival, bool save = true)
+        private void Enter(Room destination, Vector3 arrival, bool save = true, bool preserveArrival = false)
         {
             if (roomProps != null) Destroy(roomProps.gameObject);
             if (area != null)
@@ -211,7 +211,7 @@ namespace BreadPrototype
             hero.position = new Vector3(arrival.x, GroundHeight(arrival, arrival.y), arrival.z);
             if (room == Room.Village)
             {
-                if (villagePlazaLayout && HeroBlocked(hero.position))
+                if (!preserveArrival && villagePlazaLayout && HeroBlocked(hero.position))
                 {
                     hero.position = FrontDoor(0) + FrontDoorOutward(0) * 1.65f;
                     cameraFocus = hero.position;
@@ -1953,12 +1953,14 @@ namespace BreadPrototype
             bool stealth = OnMission;
             bool escaped = stealth && progress.fieldBake;
             float doorClearance = villagePlazaLayout && index == 0 ? 1.65f : .5f;
-            bool sneaking = stealth && throughPassage;
+            // SneakOut explicitly requests the secret passage; do not downgrade it to the front door
+            // if mission flags changed while the player was inside.
+            bool sneaking = throughPassage;
             Vector3 arrival = sneaking ? PassageOutside(room) : FrontDoor(index) + FrontDoorOutward(index) * doorClearance;
             VillageSpot entrance = sneaking ? SecretEntrance(room) : null;
             if (escaped) Complete();
             progress.publicVisit = false;
-            Enter(Room.Village,arrival);
+            Enter(Room.Village,arrival,preserveArrival:sneaking);
             // The way out closes behind the player.
             if (entrance != null)
             {
