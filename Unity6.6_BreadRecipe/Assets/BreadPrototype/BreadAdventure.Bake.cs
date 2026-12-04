@@ -16,8 +16,8 @@ namespace BreadPrototype
         // Where each ingredient sits inside the 355px bowl art; water and flour are full-bowl layers.
         private static readonly Rect[] BowlLayers =
         {
-            new(0,0,355,355), new(0,0,355,355), new(226,202,68,49), new(196,149,77,61),
-            new(164,219,81,63), new(218,107,48,35), new(252,258,48,35), new(240,160,60,34)
+            new(0,0,355,355), new(0,0,355,355), new(226,202f,68,49.1f), new(196,146.2f,77,66.7f),
+            new(164,213.4f,81,74f), new(218,105.5f,48,38.1f), new(252,258,48,35), new(240,160,60,34)
         };
         private static readonly int[] BowlOrder = { 1, 0, 4, 3, 5, 6, 7, 2 };
         private static readonly Rect[] KneadDough =
@@ -252,7 +252,7 @@ namespace BreadPrototype
             Rect notebook = UiLayout.Rect(BakeFrame, "notebook", RecipeNotebook);
             Art("recipe_notebook", notebook);
             if (UiLayout.Find(BakeFrame, "title") is UiLayout.Layer title) LayerLabel(title.Rect, Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle, title, 1);
-            else GUI.Label(new Rect(398, 106, 430, 52), Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle);
+            else FitText(new Rect(398, 106, 430, 52), Josa(recipe.Name, "을", "를") + " 만들자!", bakeTitle);
             // The current step's tab is white, the others yellow.
             for (int i = 0; i < StepNames.Length; i++)
             {
@@ -260,7 +260,7 @@ namespace BreadPrototype
                 Rect tab = UiLayout.Rect(BakeFrame, "tab_" + i, new Rect(893, 120 + i * 70, 126, 71));
                 Art(current ? "recipe_tab_on" : "recipe_tab_off", tab);
                 Rect words = UiLayout.Rect(BakeFrame, "tab_text_" + i, new Rect(tab.x + 8, tab.y + 3, 104, 64));
-                GUI.Label(words, StepNames[i], current ? bakeTabActive : bakeTab);
+                FitText(words, StepNames[i], current ? bakeTabActive : bakeTab);
             }
             // The close button is painted on the notebook, so it moves and scales with it.
             float kx = notebook.width / RecipeNotebook.width, ky = notebook.height / RecipeNotebook.height;
@@ -306,6 +306,8 @@ namespace BreadPrototype
         // window so the room around the work bench doesn't show through.
         private void DrawBakeBackdrop()
         {
+            // In a shop the shop itself is the backdrop (the camera frames it, see FitRoomView).
+            if (room != Room.Village) return;
             if (!bakeArt.TryGetValue("bake_backdrop", out Texture2D backdrop))
                 bakeArt["bake_backdrop"] = backdrop = Resources.Load<Texture2D>("BakeUI/bake_backdrop");
             if (backdrop == null) return;
@@ -330,7 +332,7 @@ namespace BreadPrototype
 
         private string BakeScreen(Recipe recipe) => step switch
         {
-            Step.Ingredients => recipe.Techniques == 0 ? "bake_ingredients" : bakeRecipe == 7 ? "bake_ingredients_star" : "bake_ingredients_tech",
+            Step.Ingredients => recipe.Techniques == 0 ? "bake_ingredients" : bakeRecipe == 7 ? "bake_ingredients_star" : OwnScreen("bake_ingredients_tech_" + bakeRecipe, "bake_ingredients_tech"),
             Step.Knead => "bake_knead",
             Step.Shape => OwnScreen(ShapeGarnish ? "bake_shape_star" : bakeRecipe == 0 ? "bake_shape" : "bake_shape_" + bakeRecipe, "bake_shape"),
             Step.Technique => CurrentTechniqueGame switch
@@ -414,7 +416,7 @@ namespace BreadPrototype
         private void BText(string id, Rect fallback, GUIStyle style, string text, bool editorWords = false)
         {
             UiLayout.Layer layer = BakeLayer(id);
-            if (layer == null || layer.type != "text") { GUI.Label(P(fallback), text, style); return; }
+            if (layer == null || layer.type != "text") { FitText(P(fallback), text, style); return; }
             if (layer.hidden) return;
             Rect r = B(id, fallback);
             LayerLabel(P(r), editorWords && !string.IsNullOrEmpty(layer.text) ? layer.text : text, style, layer, bakeScale);
@@ -436,11 +438,40 @@ namespace BreadPrototype
             style.alignment = (TextAnchor)(row * 3 + column);
             if (!string.IsNullOrEmpty(layer.color) && ColorUtility.TryParseHtmlString(layer.color, out Color color))
                 style.normal.textColor = color;
-            WithOpacity(layer, () => GUI.Label(rect, text, style));
+            WithOpacity(layer, () => EditorSizedText(rect, text, style));
             style.fontSize = size;
             style.font = font;
             style.alignment = anchor;
             style.normal.textColor = ink;
+        }
+
+        // Keeps the size picked in the UI editor and lays words out like the editor does: wrap inside the box
+        // width and spill past the box (by its vertical alignment) instead of shrinking. Only a line that
+        // misses by a hair shrinks (≤10%), to absorb font-metric differences between the browser and Unity.
+        private static void EditorSizedText(Rect rect, string text, GUIStyle style)
+        {
+            if (string.IsNullOrEmpty(text) || rect.width <= 1) return;
+            var content = new GUIContent(text);
+            int size = style.fontSize;
+            bool wrap = style.wordWrap;
+            style.wordWrap = false;
+            if (size > 0 && text.IndexOf('\n') < 0 && style.CalcSize(content).x > rect.width)
+            {
+                int min = Mathf.RoundToInt(size * .9f);
+                while (style.fontSize > min && style.CalcSize(content).x > rect.width) style.fontSize--;
+                if (style.CalcSize(content).x > rect.width) style.fontSize = size;
+            }
+            if (style.CalcSize(content).x > rect.width) style.wordWrap = true;
+            float height = style.wordWrap ? style.CalcHeight(content, rect.width) : style.CalcSize(content).y;
+            if (height > rect.height)
+            {
+                int row = (int)style.alignment / 3;
+                rect.y -= row == 0 ? 0 : row == 1 ? (height - rect.height) / 2 : height - rect.height;
+                rect.height = height;
+            }
+            GUI.Label(rect, content, style);
+            style.fontSize = size;
+            style.wordWrap = wrap;
         }
 
         private static void WithOpacity(UiLayout.Layer layer, System.Action draw)
@@ -506,7 +537,19 @@ namespace BreadPrototype
                 }
             }
 
-            Rect bowl = P(B("bowl", choosesTechniques ? new Rect(479, 240, 196, 196) : new Rect(394, 191, 355, 355)));
+            Rect bowlArea = B("bowl", choosesTechniques ? new Rect(479, 240, 196, 196) : new Rect(394, 191, 355, 355));
+            if (choosesTechniques)
+            {
+                // A bowl laid out over the hint or the technique chips shrinks into the gap between them so it
+                // never covers words; a layout that already keeps them apart is drawn as placed.
+                float top = BakeHidden("recipe_hint") ? bowlArea.y : B("recipe_hint", new Rect(385, 190, 385, 50)).yMax + 4;
+                float bottom = B("tech_title", new Rect(385, 440, 385, 24)).y - 4;
+                float side = Mathf.Min(bowlArea.width, bowlArea.height, bottom - top);
+                bool overlaps = bowlArea.y < top || bowlArea.yMax > bottom;
+                if (overlaps && side > 40)
+                    bowlArea = new Rect(bowlArea.center.x - side / 2, top + (bottom - top - side) / 2, side, side);
+            }
+            Rect bowl = P(bowlArea);
             if (!BakeHidden("bowl")) DrawBowl(bowl, ingredientMask);
             if (dragIngredient >= 0 && bowl.Contains(pointer)) Circle(bowl.center, bowl.width * .47f, new Color(.73f, .85f, .62f, .35f));
             if (dragIngredient >= 0 && pointerUp)
@@ -531,15 +574,26 @@ namespace BreadPrototype
                 Art("icon_" + IngredientArt[dragIngredient], new Rect(pointer.x - 45, pointer.y - 32, 90, 63));
         }
 
+        // The bowl and what has been put in it. Each ingredient is placed by its editor layer ("bowl_flour" …)
+        // relative to the screen's "bowl" layer, so it follows the bowl wherever and however big it is drawn;
+        // without layers the built-in spots (BowlLayers, on a 355px bowl) are used.
         private void DrawBowl(Rect bowl, int mask)
         {
             float scale = bowl.width / 355;
             Art("bowl_base", bowl);
+            UiLayout.Layer bowlLayer = BakeLayer("bowl");
             foreach (int i in BowlOrder)
             {
                 if ((mask & (1 << i)) == 0) continue;
-                Rect layer = BowlLayers[i];
-                Art("bowl_" + IngredientArt[i], new Rect(bowl.x + layer.x * scale, bowl.y + layer.y * scale, layer.width * scale, layer.height * scale));
+                string id = "bowl_" + IngredientArt[i];
+                UiLayout.Layer part = BakeLayer(id);
+                if (part is { hidden: true }) continue;
+                Rect r = BowlLayers[i];
+                Rect place = part != null && bowlLayer is { w: > 0, h: > 0 }
+                    ? new Rect(bowl.x + (part.x - bowlLayer.x) / bowlLayer.w * bowl.width, bowl.y + (part.y - bowlLayer.y) / bowlLayer.h * bowl.height,
+                        part.w / bowlLayer.w * bowl.width, part.h / bowlLayer.h * bowl.height)
+                    : new Rect(bowl.x + r.x * scale, bowl.y + r.y * scale, r.width * scale, r.height * scale);
+                WithOpacity(part, () => Art(id, place));
             }
         }
 
@@ -570,9 +624,10 @@ namespace BreadPrototype
                     int row = i;
                     float y = 466 + i * 24;
                     BText("role_" + i, new Rect(385, y, 120, 22), bakeSmall, Roles[row]);
-                    // Keep each role paired with its matching technique index.
-                    string unset = BakeHidden("role_" + i) ? Roles[row] : "기술 고르기";
-                    string choice = roleChoices[row] < 0 ? unset : Techniques[roleChoices[row]];
+                    // Each chip keeps its role in view (the role labels are hidden on the editor screen), so the
+                    // player always knows which part a chosen technique is for, and an unset chip says so.
+                    string technique = roleChoices[row] < 0 ? "기술 고르기" : Techniques[roleChoices[row]];
+                    string choice = BakeHidden("role_" + i) ? $"{Roles[row]} · {technique}" : technique;
                     if (BakeChip(i, new Rect(505, y, 265, 22), choice, roleChoices[row] >= 0))
                         roleChoices[row] = roleChoices[row] == 3 ? -1 : roleChoices[row] + 1;
                 }
@@ -1069,12 +1124,14 @@ namespace BreadPrototype
             Rect dial = P(B("dial", new Rect(263, 241, 274, 274)));
             Vector2 center = dial.center;
             float dialScale = dial.width / 274;
-            float roundProgress = ovenHits / (OvenChecks - 1f);
-            float speed = (.39f + bakeRecipe * .018f + ovenHits * .072f) * Mathf.Lerp(1f, .65f, roundProgress);
+            // Like kneading: each success spins the needle faster and narrows the green zone,
+            // scaled by progress so long recipes end at the same pace as short ones.
+            float roundProgress = ovenHits / Mathf.Max(1f, OvenChecks - 1f);
+            float speed = (.39f + bakeRecipe * .018f) * Mathf.Lerp(1f, 1.8f, roundProgress);
             float rotation = (Now - stageTime) * speed;
             float phase = Mathf.Repeat(rotation, 1);
             float target = .28f + (ovenHits * 3 + stageMisses + shapes) % 6 * .085f;
-            float tolerance = .083f - bakeRecipe * .0014f - ovenHits * .004f;
+            float tolerance = (.083f - bakeRecipe * .0014f) * Mathf.Lerp(1f, .55f, roundProgress);
             BArt("oven", "oven_body", new Rect(176, 262, 452, 253));
             if (!BakeHidden("dial")) Art("dial_face", dial);
             for (float p = target - tolerance; p <= target + tolerance; p += .004f)
@@ -1098,8 +1155,9 @@ namespace BreadPrototype
 
         private void DrawResult()
         {
-            string heading = result < 0 ? FailedBreads[-1 - result] : result == bakeRecipe ? "레시피 획득 성공" : Recipes[result].Name + " 완성";
+            string heading = result < 0 ? FailedName(-1 - result, bakeRecipe) : result == bakeRecipe ? "레시피 획득 성공" : Recipes[result].Name + " 완성";
             BText("heading", new Rect(46, 149, 520, 40), bakeHeading, heading);
+            ResultFx(P(Follow("art", ResultArt[0], ResultArt[result >= 0 ? result : bakeRecipe])), result >= 0);
             if (result >= 0) { if (!BakeHidden("art")) Art("result_" + result, P(Follow("art", ResultArt[0], ResultArt[result]))); }
             // Failed bakes show the bread being made, burnt (result_N_burnt, made by UI_Editor/tools/make_burnt_breads.py).
             else if (!BakeHidden("art")) Art("result_" + bakeRecipe + "_burnt", P(Follow("art", ResultArt[0], ResultArt[bakeRecipe])));
@@ -1109,7 +1167,7 @@ namespace BreadPrototype
                 : result < 0
                 ? "퐁! 엉뚱한 빵이 나왔어요. 실패작은 도감에 기록했어요. 의뢰 힌트와 재료를 다시 확인해요."
                 : OnMission ? "몰래 굽기에 성공했어요. 들키지 않게 빠져나가요."
-                : bakeRecipe == 7 ? "바삭한 별을 꽃 반죽 위에 올렸어요. 작업대에서 별꽃빵을 진열해요."
+                : bakeRecipe == 7 ? "별을 올렸어요! 작업대에서 진열해요."
                 : "갓 구운 빵을 의뢰인에게 전해요.";
             BText("hint", new Rect(54, 544, 689, 56), bakeHint, description);
             bool retry = result < 0 || (practicing && result != bakeRecipe);
@@ -1143,29 +1201,98 @@ namespace BreadPrototype
         private static Rect F(Rect r) => F(r.x, r.y, r.width, r.height);
         private static Vector2 F(float x, float y) => FoldOrigin + new Vector2(x, y);
 
+        // The fold lesson is laid out in the UI editor like the baking steps: "시식 행사 · 공통 틀" (fold_frame) holds the
+        // notebook, title and the six step tabs, and "시식 행사 1 … 6" (fold_0 … fold_5) hold each step's parts.
+        // Parts are drawn in the old Figma panel coordinates (F) scaled onto the notebook page; a layer, when present,
+        // places a part in canvas coordinates and FL() carries it back through that scale.
+        private const string FoldFrame = "fold_frame";
+        private static readonly Rect FoldBoard = F(24, 122, 792, 271);
+        private const float FoldScale = .625f;
+        private static readonly Vector2 FoldOffset = new(231.5f, 57.3f);
+        private string foldScreen;
+
+        // A copy of a text layer that leaves the style's own colour alone (the current tab's highlight).
+        private static UiLayout.Layer WithoutColor(UiLayout.Layer layer) => new()
+        {
+            size = layer.size, font = layer.font, align = layer.align, valign = layer.valign, opacity = layer.opacity, hidden = layer.hidden,
+        };
+
+        private UiLayout.Layer FoldLayer(string id) => UiLayout.Find(foldScreen, id);
+        private bool FoldHidden(string id) => FoldLayer(id)?.hidden == true;
+
+        // The part's rect in panel coordinates: from its layer, or the panel default.
+        private Rect FL(string id, Rect panel)
+        {
+            if (FoldLayer(id) is not UiLayout.Layer layer) return panel;
+            return new Rect((new Vector2(layer.x, layer.y) - FoldOffset) / FoldScale, new Vector2(layer.w, layer.h) / FoldScale);
+        }
+
+        // A guide layer's points in panel coordinates, or the defaults.
+        private Vector2[] FoldGuide(string id, params Vector2[] panel)
+        {
+            if (FoldLayer(id) is not { hidden: false } layer || layer.CanvasPoints() is not Vector2[] points) return panel;
+            for (int i = 0; i < points.Length; i++) points[i] = (points[i] - FoldOffset) / FoldScale;
+            return points;
+        }
+
+        private void FoldArt(string id, string art, Rect panel)
+        {
+            if (!FoldHidden(id)) WithOpacity(FoldLayer(id), () => Art(art, FL(id, panel)));
+        }
+
         private void DrawPuzzle()
         {
             if (bakeTitle == null) SetupBakeStyles();
+            foldScreen = "fold_" + puzzleIndex;
+            DrawBakeBackdrop();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(.16f, .1f, .08f, .25f));
-            Art("fold_panel", F(-2, -2, 844, 480));
-            GUI.Label(F(28, 24, 560, 46), "구름카페 시식 행사", foldTitle);
-            GUI.Label(F(29, 83, 784, 25), string.IsNullOrEmpty(feedback) ? FoldHints[puzzleIndex] : feedback, foldHint);
-            Art("fold_board", F(24, 122, 792, 271));
-            int layers = puzzleIndex < 2 ? 1 : puzzleIndex <= 3 ? 3 : puzzleIndex == 4 ? 9 : 27;
-            GUI.Label(F(45, 141, 94, 29), $"{layers}겹", foldLayer);
+            Rect notebook = UiLayout.Rect(FoldFrame, "notebook", RecipeNotebook);
+            Art("recipe_notebook", notebook);
+            string heading = UiLayout.Find(FoldFrame, "title")?.text is { Length: > 0 } t ? t : "구름카페 시식 행사";
+            ScreenLabel(FoldFrame, "title", new Rect(404, 106, 460, 52), heading, bakeTitle);
+            // The step tabs: the current one white, the others yellow; their words may be reworded in the editor.
             for (int i = 0; i < FoldSteps.Length; i++)
             {
-                Art(i == puzzleIndex ? "fold_tab_active" : i < puzzleIndex ? "fold_tab_done" : "fold_tab_todo", F(24 + i * 132, 410, 130, 43));
-                GUI.Label(F(26 + i * 132, 412, 126, 39), FoldSteps[i], foldTab);
+                bool current = i == puzzleIndex;
+                Rect tab = UiLayout.Rect(FoldFrame, "tab_" + i, new Rect(893, 120 + i * 70, 126, 71));
+                Art(current ? "recipe_tab_on" : "recipe_tab_off", tab);
+                UiLayout.Layer words = UiLayout.Find(FoldFrame, "tab_text_" + i);
+                string name = words?.text is { Length: > 0 } w ? w : FoldSteps[i];
+                // The editor's words, size and lettering for each tab; the current tab keeps its highlight colour.
+                if (words == null) FitText(new Rect(tab.x + 8, tab.y + 3, 104, 64), name, current ? bakeTabActive : bakeTab);
+                else if (!words.hidden) LayerLabel(words.Rect, name, current ? bakeTabActive : bakeTab, current ? WithoutColor(words) : words, 1);
             }
-
-            switch (puzzleIndex)
+            float kx = notebook.width / RecipeNotebook.width, ky = notebook.height / RecipeNotebook.height;
+            Rect close = new(notebook.x + (840 - RecipeNotebook.x) * kx, notebook.y + (78 - RecipeNotebook.y) * ky, 48 * kx, 46 * ky);
+            if (Clicked(close, close.Contains(pointer)))
             {
-                case 0: DrawButter(); break;
-                case 1: DrawFlap(F(286, 265), F(404, 265)); break;
-                case 2: DrawFlap(F(522, 265), F(406, 265)); break;
-                default: DrawRolling(); break;
+                CloseOverlay();
+                return;
             }
+            ScreenLabel(foldScreen, "hint", new Rect(404, 168, 460, 30), string.IsNullOrEmpty(feedback) ? FoldHints[puzzleIndex] : feedback, foldHint);
+
+            Matrix4x4 screen = GUI.matrix;
+            Vector2 canvasPointer = pointer;
+            GUI.matrix = screen * Matrix4x4.TRS(FoldOffset, Quaternion.identity, new Vector3(FoldScale, FoldScale, 1));
+            pointer = (canvasPointer - FoldOffset) / FoldScale;
+            try
+            {
+                FoldArt("board", "fold_board", FoldBoard);
+                switch (puzzleIndex)
+                {
+                    case 0: DrawButter(); break;
+                    case 1: DrawFlap(F(286, 265), F(404, 265)); break;
+                    case 2: DrawFlap(F(522, 265), F(406, 265)); break;
+                    default: DrawRolling(); break;
+                }
+            }
+            finally
+            {
+                GUI.matrix = screen;
+                pointer = canvasPointer;
+            }
+            int layers = puzzleIndex < 2 ? 1 : puzzleIndex <= 3 ? 3 : puzzleIndex == 4 ? 9 : 27;
+            ScreenLabel(foldScreen, "layers", new Rect(397, 222, 90, 24), $"{layers}겹", foldLayer);
 
             if (puzzleIndex == 5 && Now - foldDoneAt > 1.2f)
             {
@@ -1176,13 +1303,19 @@ namespace BreadPrototype
 
             void DrawButter()
             {
-                // The visible butter block sits centred at (44, 84) inside its 88x172 crop.
-                Rect resting = F(221, 179, 88, 172), target = F(423, 231, 96, 62);
-                Vector2 middle = new(44, 84);
-                Art("fold_dough", F(309, 179, 280, 172));
-                Dashed(new[] { new Vector2(target.x, target.y), new Vector2(target.xMax, target.y), new Vector2(target.xMax, target.yMax),
-                    new Vector2(target.x, target.yMax), new Vector2(target.x, target.y) }, 0, 5, 4, 1.5f, C("#AA8B62"));
-                if (pointerDown && new Rect(resting.x, resting.y + 36, resting.width, 96).Contains(pointer))
+                // The butter crop is 88x172 with the visible block centred at (44, 84); its grab band is the block.
+                Rect resting = FL("butter", F(221, 179, 88, 172));
+                Vector2[] box = FoldGuide("target", F(423, 231), F(519, 231), F(519, 293), F(423, 293), F(423, 231));
+                Vector2 low = box[0], high = box[0];
+                foreach (Vector2 corner in box) { low = Vector2.Min(low, corner); high = Vector2.Max(high, corner); }
+                Rect target = Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+                Vector2 middle = new(resting.width * .5f, resting.height * 84 / 172);
+                FoldArt("dough", "fold_dough", F(309, 179, 280, 172));
+                if (!FoldHidden("target"))
+                    Dashed(new[] { new Vector2(target.x, target.y), new Vector2(target.xMax, target.y), new Vector2(target.xMax, target.yMax),
+                        new Vector2(target.x, target.yMax), new Vector2(target.x, target.y) }, 0, 5, 4, 1.5f, C("#AA8B62"));
+                Rect grab = new(resting.x, resting.y + resting.height * 36 / 172, resting.width, resting.height * 96 / 172);
+                if (pointerDown && grab.Contains(pointer))
                 {
                     shapeStart = pointer - resting.position;
                     feedback = "";
@@ -1201,18 +1334,20 @@ namespace BreadPrototype
                 else feedback = "점선 칸 안에 버터를 놓아요.";
             }
 
-            // Drags one edge of the dough to the middle; the right flap runs from right to left.
-            void DrawFlap(Vector2 edge, Vector2 middle)
+            // Drags one edge of the dough to the middle along the editor's fold line (first point → last point).
+            void DrawFlap(Vector2 edgeDefault, Vector2 middleDefault)
             {
+                Vector2[] line = FoldGuide("fold_line", edgeDefault, middleDefault);
+                Vector2 edge = line[0], middle = line[^1];
                 bool fromRight = edge.x > middle.x;
-                Art("fold_stage_" + puzzleIndex, F(FoldStageArt[puzzleIndex]));
+                FoldArt("art", "fold_stage_" + puzzleIndex, F(FoldStageArt[puzzleIndex]));
                 if (pointerDown && Vector2.Distance(pointer, edge) <= 30)
                 {
                     shapeStart = pointer;
                     feedback = "";
                     pointerDown = false;
                 }
-                float fold = shapeStart.HasValue ? Mathf.InverseLerp(edge.x, middle.x, pointer.x) : 0;
+                float fold = shapeStart.HasValue ? Mathf.Clamp01(Vector2.Dot(pointer - edge, middle - edge) / Mathf.Max((middle - edge).sqrMagnitude, 1)) : 0;
                 Vector2 reached = Vector2.Lerp(edge, middle, fold);
                 if (fold > 0) DrawShapeLine(edge, reached, 7, BakeDone);
                 Dashed(new[] { reached, middle }, 0, 6, 7, 3.2f, BakeGuide);
@@ -1233,19 +1368,19 @@ namespace BreadPrototype
             // Pressure follows how fast the pin moves; only the green band stretches the dough.
             void DrawRolling()
             {
-                // The green band matches the Figma success zone (28x49 on the 145px gauge).
                 const float strokeLength = 700, low = .35f, high = .69f, burst = .9f;
-                Rect sheet = F(FoldStageArt[puzzleIndex]);
                 if (puzzleIndex == 5)
                 {
-                    Art("fold_stage_5", sheet);
+                    FoldArt("art", "fold_stage_5", F(FoldStageArt[5]));
                     return;
                 }
-                // The pin was cut out of the Figma art (fold_pin_N) and the dough under it filled in (fold_sheet_N).
-                float pinWidth = puzzleIndex == 3 ? 40 : 38.5f;
-                float left = F(puzzleIndex == 3 ? 328 : 308, 0).x, right = F(puzzleIndex == 3 ? 483 : 502, 0).x;
-                // foldPinX defaults to zero, which is outside the canvas and makes the rolling pin impossible to grab.
-                // Place it at the center of the current track the first time the rolling stage is entered.
+                int stage = Mathf.Min(puzzleIndex, 4);
+                Rect sheet = FL("sheet", F(FoldStageArt[stage]));
+                // The pin slides along the editor's pin path (its first and last points set the ends).
+                Vector2[] path = FoldGuide("pin_path", F(stage == 3 ? 328 : 308, 265), F(stage == 3 ? 483 : 502, 265));
+                float left = Mathf.Min(path[0].x, path[^1].x), right = Mathf.Max(path[0].x, path[^1].x);
+                float pinWidth = FL("pin", new Rect(0, 0, stage == 3 ? 40 : 38.5f, 0)).width;
+                // foldPinX starts outside the track, which would make the pin impossible to grab: centre it first.
                 if (foldPinX < left || foldPinX > right) foldPinX = (left + right) * .5f;
                 Rect pin = new(foldPinX - pinWidth / 2, sheet.y, pinWidth, sheet.height);
                 if (pointerDown && new Rect(pin.x - 15, pin.y, pin.width + 30, pin.height).Contains(pointer))
@@ -1262,7 +1397,7 @@ namespace BreadPrototype
                     foldPinX = next;
                 }
                 foldPressure = Mathf.Lerp(foldPressure, speed / 900, 1 - Mathf.Exp(-10 * Time.unscaledDeltaTime));
-                if (shapeStart.HasValue && puzzleIndex < 5)
+                if (shapeStart.HasValue)
                 {
                     if (foldPressure > burst)
                     {
@@ -1289,15 +1424,18 @@ namespace BreadPrototype
                     }
                     else feedback = "조금 더 힘 있게 밀어요.";
                 }
-                int stage = Mathf.Min(puzzleIndex, 4);
-                Art("fold_sheet_" + stage, sheet);
-                Art(puzzleIndex == 5 ? "fold_stage_5" : "fold_pin_" + stage, puzzleIndex == 5 ? sheet : new Rect(foldPinX - pinWidth / 2, sheet.y, pinWidth, sheet.height));
+                if (!FoldHidden("sheet")) Art("fold_sheet_" + stage, sheet);
+                if (!FoldHidden("pin")) Art("fold_pin_" + stage, new Rect(foldPinX - pinWidth / 2, sheet.y, pinWidth, sheet.height));
                 if (puzzleIndex >= 5) return;
-                Fill(new Rect(left, F(0, 372).y, (right - left) * foldRolled / strokeLength, 6), BakeDone);
-                // Figma gauge: cream track, green success zone overhanging it, and the knead-bar needle laid flat.
-                Rect track = F(750, 188, 22, 145);
-                Art("fold_gauge", F(749, 187, 24, 147));
-                SlicedArt("fold_zone", new Rect(track.x - 3, track.y + track.height * (1 - high), 28, track.height * (high - low)), 5);
+                // How far the dough has been rolled, just under the sheet.
+                Fill(new Rect(left, sheet.yMax + 8, (right - left) * foldRolled / strokeLength, 6), BakeDone);
+                // Gauge: cream track, the green success zone overhanging it, and the knead-bar needle laid flat.
+                Rect gauge = FL("gauge", F(749, 187, 24, 147));
+                if (FoldHidden("gauge")) return;
+                Rect track = new(gauge.x + gauge.width / 24, gauge.y + gauge.height / 147, gauge.width * 22 / 24, gauge.height * 145 / 147);
+                Art("fold_gauge", gauge);
+                float zoneWidth = track.width * 28 / 22;
+                SlicedArt("fold_zone", new Rect(track.center.x - zoneWidth / 2, track.y + track.height * (1 - high), zoneWidth, track.height * (high - low)), 5);
                 Vector2 needle = new(track.center.x, track.y + track.height * (1 - Mathf.Clamp01(foldPressure)));
                 Matrix4x4 original = GUI.matrix;
                 Rotate(90, needle);

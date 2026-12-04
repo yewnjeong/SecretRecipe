@@ -82,7 +82,7 @@ namespace BreadPrototype
         private void ScreenLabel(string screen, string id, Rect? fallback, string text, GUIStyle style)
         {
             UiLayout.Layer layer = UiLayout.Find(screen, id);
-            if (layer == null) { if (fallback is Rect r) GUI.Label(r, text, style); return; }
+            if (layer == null) { if (fallback is Rect r) FitText(r, text, style); return; }
             if (!layer.hidden) LayerLabel(layer.Rect, text, style, layer, 1);
         }
 
@@ -94,6 +94,52 @@ namespace BreadPrototype
             if (!layer.hidden) WithOpacity(layer, () => Art(art, layer.Rect));
             return layer.Rect;
         }
+
+        // Every game label goes through here so no text spills out of (or past) its box: a box shorter than
+        // two lines keeps the text on one line and shrinks it to the width (no lone "상" on a second line);
+        // a taller box wraps and shrinks until the lines fit its height. Never below 60% of the style's size.
+        private static void FitText(Rect rect, string text, GUIStyle style) => FitText(rect, new GUIContent(text), style);
+
+        private static void FitText(Rect rect, GUIContent content, GUIStyle style)
+        {
+            int size = style.fontSize;
+            bool wrap = style.wordWrap;
+            string text = content.text;
+            if (size > 0 && !string.IsNullOrEmpty(text) && rect.width > 1 && rect.height > 1)
+            {
+                int min = Mathf.Max(8, Mathf.RoundToInt(size * .6f));
+                style.wordWrap = false;
+                float lineHeight = style.CalcSize(new GUIContent("가")).y;
+                if (text.IndexOf('\n') < 0 && rect.height < lineHeight * 1.8f)
+                {
+                    while (style.fontSize > min && style.CalcSize(content).x > rect.width) style.fontSize--;
+                    // Still too long at the smallest size: wrapping beats running off the box.
+                    if (style.CalcSize(content).x > rect.width) style.wordWrap = wrap;
+                }
+                else if (wrap)
+                {
+                    style.wordWrap = true;
+                    while (style.fontSize > min && style.CalcHeight(content, rect.width) > rect.height) style.fontSize--;
+                }
+                else
+                    while (style.fontSize > min && (style.CalcSize(content).x > rect.width || style.CalcSize(content).y > rect.height))
+                        style.fontSize--;
+            }
+#if UNITY_EDITOR
+            // Text that still overflows at the smallest size needs a bigger box in the layout editor.
+            if (size > 0 && !string.IsNullOrEmpty(text) && rect.width > 1 && rect.height > 1 &&
+                (style.wordWrap ? style.CalcHeight(content, rect.width) > rect.height + 2 : style.CalcSize(content).x > rect.width + 2) &&
+                overflowReported.Add(text))
+                Debug.LogWarning($"[UI 넘침] \"{text}\" 가 {rect.width:0}x{rect.height:0} 칸을 넘어요 (최소 글자 크기 {style.fontSize}).");
+#endif
+            GUI.Label(rect, content, style);
+            style.fontSize = size;
+            style.wordWrap = wrap;
+        }
+
+#if UNITY_EDITOR
+        private static readonly System.Collections.Generic.HashSet<string> overflowReported = new();
+#endif
 
         // One line that shrinks (down to minSize) instead of wrapping when the text is longer than the box.
         private static void FitLabel(Rect rect, string text, GUIStyle style, int minSize)
@@ -111,7 +157,7 @@ namespace BreadPrototype
         {
             if (hudPrompt == null) SetupSpeechStyles();
             SetInk(hudPrompt, NightOutside ? NightPromptInk : HudInk);
-            GUI.Label(new Rect(241, 590, 798, 48), text, hudPrompt);
+            FitText(new Rect(241, 590, 798, 48), text, hudPrompt);
         }
 
         private bool NightOutside => dayCycle != null && dayCycle.Current == DayCycle.Phase.Night && room == Room.Village;
@@ -149,7 +195,7 @@ namespace BreadPrototype
         private string SpeciesOf(Transform body)
         {
             if (body == null) return null;
-            foreach (Transform part in body.GetComponentsInChildren<Transform>())
+            foreach (Transform part in body.GetComponentsInChildren<Transform>(true))
                 if (PortraitSpecies(part.name) is string species) return species;
             return null;
         }
@@ -168,6 +214,25 @@ namespace BreadPrototype
                 nearest = species;
             }
             return nearest;
+        }
+
+        // Model kind of the NPC called by that name ("라떼: ..."): the guard, a greeter, or a named object in this room.
+        private string SpeciesNamed(string npcName)
+        {
+            if (guard != null && guard.name == npcName && (SpeciesOf(guard) ?? SpeciesNear(guard.position)) is string guardSpecies)
+                return guardSpecies;
+            foreach (NpcGreeter greeter in FindObjectsByType<NpcGreeter>(FindObjectsSortMode.None))
+                if (greeter.SpeakerName == npcName && PortraitSpecies(greeter.Species) is string species) return species;
+            if (area != null)
+                foreach (Transform part in area.GetComponentsInChildren<Transform>())
+                    if (part.name == npcName && SpeciesOf(part) is string species) return species;
+            // A hint can quote an owner from another room (e.g. 라떼 while in the village).
+            if (HasLayout)
+                foreach (var layout in layouts)
+                    if (layout.root != null && layout.root != area)
+                        foreach (Transform part in layout.root.GetComponentsInChildren<Transform>(true))
+                            if (part.name == npcName && SpeciesOf(part) is string species) return species;
+            return null;
         }
 
         private bool DialogueTyped => (Now - dialogueStart) * TypeCharsPerSecond >= (dialogue?.Length ?? 0);
@@ -208,7 +273,7 @@ namespace BreadPrototype
                 // A gentle blink tells the player the line is complete.
                 Color previous = GUI.color;
                 GUI.color = new Color(1, 1, 1, .55f + .45f * Mathf.Abs(Mathf.Sin(Now * 3)));
-                GUI.Label(next, "[E] 계속", speechContinue);
+                FitText(next, "[E] 계속", speechContinue);
                 GUI.color = previous;
             }
             if (Clicked(bubble, bubble.Contains(pointer))) AdvanceDialogue();
@@ -220,7 +285,10 @@ namespace BreadPrototype
         {
             int frame = Mathf.FloorToInt(Now * PortraitFps) % PortraitFrames;
             bool player = string.IsNullOrEmpty(speakerSpecies);
-            string name = player ? $"player/dreamy_{frame:00}" : $"npc/{speakerSpecies}/wave_{frame:00}";
+            // A letter ("몽실의 편지: …") shows the painted mailbox from the title screen, open with the letter and
+            // croissants spilling out, where the player would stand.
+            bool letter = player && speakerName != null && speakerName.Contains("편지");
+            string name = letter ? "title_paint/mailbox_open" : player ? $"player/dreamy_{frame:00}" : $"npc/{speakerSpecies}/wave_{frame:00}";
             // The player is placed in the UI layout editor (screen "NPC 대화", layer "player_dreamy").
             if (player) area = UiLayout.Rect("dialogue", "player_dreamy", PlayerPortraitArea);
             if (!bakeArt.TryGetValue(name, out Texture2D texture))

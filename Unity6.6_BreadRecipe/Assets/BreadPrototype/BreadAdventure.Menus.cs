@@ -55,7 +55,7 @@ namespace BreadPrototype
         private static readonly (string key, string what)[] HelpLines =
         {
             ("WASD / 방향키", "걷기"),
-            ("Shift / Ctrl", "살금살금 / 달리기"),
+            ("Shift", "살금살금 걷기"),
             ("마우스", "카메라 돌리기"),
             ("E", "말 걸기, 줍기, 들어가기"),
             ("Tab", "가방, 레시피, 앨범"),
@@ -73,7 +73,7 @@ namespace BreadPrototype
                 return;
             }
             Art("menu_pause", new Rect(365, 65, 546, 587));
-            GUI.Label(new Rect(558, 138, 159, 49), "일시 정지", pauseTitle);
+            FitText(new Rect(558, 138, 159, 49), "일시 정지", pauseTitle);
             if (PauseTape(new Rect(505, 233, 266, 60), new Rect(520, 248, 240, 32), "계속하기 [Esc]")) CloseOverlay();
             else if (PauseTape(new Rect(507, 310, 266, 62), new Rect(515, 323, 250, 39), "처음부터 다시 시작")) mode = ScreenMode.Restart;
             else if (PauseTape(new Rect(505, 388, 266, 62), new Rect(520, 401, 240, 40), "게임 방법")) pauseHelp = true;
@@ -108,7 +108,7 @@ namespace BreadPrototype
 
         private void HelpLabel(string id, Rect fallback, string text, GUIStyle style)
         {
-            if (UiLayout.Find(HelpScreen, id) is not UiLayout.Layer layer || layer.type != "text") { GUI.Label(fallback, text, style); return; }
+            if (UiLayout.Find(HelpScreen, id) is not UiLayout.Layer layer || layer.type != "text") { FitText(fallback, text, style); return; }
             LayerLabel(layer.Rect, string.IsNullOrEmpty(layer.text) ? text : layer.text, style, layer, 1);
         }
 
@@ -147,8 +147,8 @@ namespace BreadPrototype
             if (menuHeading == null) SetupMenuStyles();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
             Art("menu_restart", new Rect(370, 103, 541, 516));
-            GUI.Label(new Rect(468, 178, 332, 44), "처음부터 다시 시작할까요?", menuHeading);
-            GUI.Label(new Rect(430, 320, 420, 80), "현재 이야기 진행, 소품, 펫과\n레시피 기록이 초기화돼요.", menuBody);
+            FitText(new Rect(468, 178, 332, 44), "처음부터 다시 시작할까요?", menuHeading);
+            FitText(new Rect(430, 320, 420, 80), "현재 이야기 진행, 소품, 펫과\n레시피 기록이 초기화돼요.", menuBody);
             if (TapeButton(new Rect(436, 492, 160, 52), new Rect(448, 503, 135, 29), "취소")) mode = ScreenMode.Pause;
             else if (TapeButton(new Rect(698, 492, 164, 52), new Rect(710, 503, 140, 31), "처음부터 시작")) RestartStory();
         }
@@ -180,12 +180,12 @@ namespace BreadPrototype
             // Titles carry the player's name, so long ones shrink to stay on one line inside the paper.
             FitLabel(new Rect(300, 232, 680, 52), title, nameHeading, 26);
             FitLabel(new Rect(300, 312, 680, 34), subtitle, nameBody, 17);
-            GUI.Label(new Rect(303, 358, 260, 29), label, nameFieldLabel);
+            FitText(new Rect(303, 358, 260, 29), label, nameFieldLabel);
 
             string typed = nameInputs[field] + imeComposition;
             bool caret = Mathf.Repeat(Now, 1) < .55f;
-            GUI.Label(new Rect(313, 410, 560, 34), typed + (caret ? "_" : ""), nameTyped);
-            GUI.Label(new Rect(893, 409, 84, 30), $"{nameInputs[field].Length} / {NameLimit}", nameCounter);
+            FitText(new Rect(313, 410, 560, 34), typed + (caret ? "_" : ""), nameTyped);
+            FitText(new Rect(893, 409, 84, 30), $"{nameInputs[field].Length} / {NameLimit}", nameCounter);
             Keyboard.current?.SetIMECursorPosition(padding + new Vector2(313, 450) * scale);
 
             if (TapeButton(new Rect(818, 476, 180, 56), new Rect(835, 488, 140, 32), button + " [Enter]", nameInputs[field].Trim().Length > 0))
@@ -211,8 +211,8 @@ namespace BreadPrototype
             }
             else if (title == null)
             {
-                GUI.Label(new Rect(42, 28, 220, 40), "사진 모드", photoTitleShadow);
-                GUI.Label(new Rect(40, 26, 220, 40), "사진 모드", photoTitle);
+                FitText(new Rect(42, 28, 220, 40), "사진 모드", photoTitleShadow);
+                FitText(new Rect(40, 26, 220, 40), "사진 모드", photoTitle);
             }
             ScreenArt(PhotoScreen, "i111", "photo_tape", new Rect(393, 523, 431, 146));
             ScreenLabel(PhotoScreen, "t113", new Rect(416, 562, 390, 65), cameraReleased ? "게임 화면을 클릭해\n카메라 조작 재개"

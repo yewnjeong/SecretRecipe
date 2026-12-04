@@ -65,6 +65,8 @@ namespace BreadPrototype
         private readonly List<VillageWalker> walkers = new();
         private VillageWalker baitTarget;
         private GameObject baitDish;
+        // "빵 미끼 접시 (원본)" in the scene: Blender plate + croissant, placed and sized by hand. Each bait is a copy.
+        [SerializeField] private GameObject baitDishTemplate;
         private readonly int[] stampSequence = new int[5];
         private int stampIndex, stampProgress;
         private static readonly int[] StoryRequestChapters = { 2, 4, 6 };
@@ -186,6 +188,8 @@ namespace BreadPrototype
             homePlanter = null;
             shopVisits[(int)room]++;
             hero.gameObject.SetActive(true);
+            // Stand on whatever is under the arrival point (stairs in front of a door, the meadow's hills).
+            if (destination == Room.Village && !preserveArrival) arrival.y = GroundHeight(arrival, arrival.y);
             hero.position = arrival;
             hero.rotation = Quaternion.identity;
             cameraFocus = destination == Room.Village ? arrival : Vector3.zero;
@@ -693,7 +697,42 @@ namespace BreadPrototype
             Room destination = (Room)(index + 1);
             progress.publicVisit = destination is Room.Baguette or Room.Dessert;
             Enter(destination, Arrival(destination));
+            // The inside door swings shut behind the player, the village showing through it.
+            if (!back && InsideDoor() is StoreDoor door)
+            {
+                door.SnapOpen(hero.position);
+                door.Close();
+            }
             if (progress.publicVisit) Notify("손님으로 입장했어요. 매장을 둘러볼 수 있어요.");
+        }
+
+        // The shop's own inside door (a StoreDoor under the room, set up by 문 너머 이미지 굽기), nearest the player.
+        private StoreDoor InsideDoor()
+        {
+            if (room == Room.Village || area == null) return null;
+            StoreDoor nearest = null;
+            float best = float.MaxValue;
+            foreach (StoreDoor door in area.GetComponentsInChildren<StoreDoor>())
+            {
+                float distance = (door.transform.position - hero.position).sqrMagnitude;
+                if (distance < best) { best = distance; nearest = door; }
+            }
+            return nearest;
+        }
+
+        // Pressing E at the way out swings the inside door open onto the village, then steps outside.
+        private void ExitThroughDoor()
+        {
+            StoreDoor door = InsideDoor();
+            if (door == null) { Exit(false); return; }
+            DoorSound(true);
+            door.Open(hero.position);
+            DoorTransition(DoorOpenSeconds, () =>
+            {
+                // Put away shut, so the room isn't found with its door ajar next time.
+                door.SnapClosed();
+                Exit(false);
+            });
         }
 
         private void ExtendVillage(Layout layout)
@@ -1006,7 +1045,7 @@ namespace BreadPrototype
                 // 비밀정원은 진입 순간 저장한 탑 창문 좌표로 돌아간다.
                 return destination == Room.Dessert && hasSecretGardenReturnPoint
                     ? secretGardenReturnPoint
-                    : destination == Room.Dessert ? entrance.transform.position : entrance.ExitPosition;
+                    : entrance.ExitPosition;
             int index = destination == Room.Dessert ? 1 : 0;
             int shop = (int)destination - 1;
             return BackDoor(shop) + HiddenPassages[index] - (Shops[shop] + Vector3.forward * 2.5f);
@@ -1025,12 +1064,11 @@ namespace BreadPrototype
             DoorSound(true);
             if (door == null) { Visit(shop, false); return; }
             door.Open(FrontDoor(shop));
-            caughtUntil = Now + DoorOpenSeconds;
-            StartCoroutine(AfterSeconds(DoorOpenSeconds, () =>
+            DoorTransition(DoorOpenSeconds, () =>
             {
                 door.Close();
                 Visit(shop, false);
-            }));
+            });
         }
 
         private static System.Collections.IEnumerator AfterSeconds(float seconds, Action action)
@@ -1039,13 +1077,57 @@ namespace BreadPrototype
             action();
         }
 
+        // Going through a door or passage: while it swings open the light past it fills the screen
+        // (a warm cream wash), the player steps through at its brightest, and the new place fades in.
+        private const float TransitionOut = .35f, TransitionIn = .45f;
+        private static readonly Color TransitionTint = new(1f, .96f, .86f);
+        private float transitionAlpha;
+
+        private void DoorTransition(float openSeconds, Action atBrightest)
+        {
+            float start = Mathf.Max(0, openSeconds - TransitionOut + .1f);
+            caughtUntil = Now + start + TransitionOut + TransitionIn;
+            StartCoroutine(AfterSeconds(start, () => StartCoroutine(Transition(atBrightest))));
+        }
+
+        private System.Collections.IEnumerator Transition(Action atBrightest)
+        {
+            for (float t = 0; t < TransitionOut; t += Time.unscaledDeltaTime)
+            {
+                transitionAlpha = Mathf.SmoothStep(0, 1, t / TransitionOut);
+                yield return null;
+            }
+            transitionAlpha = 1;
+            atBrightest();
+            yield return null;
+            for (float t = 0; t < TransitionIn; t += Time.unscaledDeltaTime)
+            {
+                transitionAlpha = 1 - Mathf.SmoothStep(0, 1, t / TransitionIn);
+                yield return null;
+            }
+            transitionAlpha = 0;
+        }
+
+        private void DrawTransition()
+        {
+            if (transitionAlpha <= 0) return;
+            Matrix4x4 matrix = GUI.matrix;
+            Color color = GUI.color;
+            GUI.matrix = Matrix4x4.identity;
+            GUI.color = new Color(TransitionTint.r, TransitionTint.g, TransitionTint.b, transitionAlpha);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = color;
+            GUI.matrix = matrix;
+        }
+
         // 그믐화덕's bookshelf slides aside; 비밀정원 is entered through the tower window at the top of the stairs.
         private void SneakIn(VillageSpot entrance, Room destination)
         {
-            // Enter() 전, 마을에 있는 창문 위치를 월드 좌표로 보존한다.
+            // Enter() 전, 플레이어가 창문 앞 계단 위에 서 있던 발 위치를 보존한다.
+            // (창문 스팟 자체는 탑 벽 안쪽/공중이라 그 아래로 지면을 찾으면 계단 밑 땅에 떨어진다.)
             if (destination == Room.Dessert)
             {
-                secretGardenReturnPoint = entrance.transform.position;
+                secretGardenReturnPoint = hero.position;
                 hasSecretGardenReturnPoint = true;
             }
             DoorSound(false);
@@ -1053,8 +1135,7 @@ namespace BreadPrototype
             Vector3 facing = Flat(entrance.transform.forward);
             if (facing.sqrMagnitude > .01f) hero.rotation = Quaternion.LookRotation(facing);
             float wait = entrance.HasMotion ? entrance.openSeconds + .15f : .35f;
-            caughtUntil = Now + wait;
-            StartCoroutine(AfterSeconds(wait, () =>
+            DoorTransition(wait, () =>
             {
                 entrance.Close();
                 progress.publicVisit = false;
@@ -1065,7 +1146,7 @@ namespace BreadPrototype
                     inside.SnapOpen();
                     inside.Close();
                 }
-            }));
+            });
         }
 
         private VillageSpot InsidePassage() => RoomSpotHere(RoomSpotKind.Vent)?.passage;
@@ -1076,9 +1157,7 @@ namespace BreadPrototype
             DoorSound(false);
             if (InsidePassage() is not VillageSpot inside || !inside.HasMotion) { Exit(true); return; }
             inside.Open();
-            float wait = inside.openSeconds + .15f;
-            caughtUntil = Now + wait;
-            StartCoroutine(AfterSeconds(wait, () => Exit(true)));
+            DoorTransition(inside.openSeconds + .15f, () => Exit(true));
         }
 
         private void SpawnHiddenEntrance()
@@ -1111,7 +1190,7 @@ namespace BreadPrototype
             Vector3 exit = new(room == Room.Baguette ? 5.9f : -5.9f,0,-2.2f);
             if (RoomSpotHere(RoomSpotKind.Vent) == null)
                 TrackRoomProp(Box("실내 환기구",new Vector3(Mathf.Sign(exit.x)*6.7f,.43f,exit.z),new(.12f,.68f,.7f),Wood));
-            spots.Add(new Spot(Entrance,SneakWay + "로 빠져나가기",SneakOut,0));
+            spots.Add(new Spot(Entrance,Josa(SneakWay,"으로","로") + " 빠져나가기",SneakOut,0));
             Vector3[] clues = { new(-4.5f,0,1.1f), new(4.85f,0,-2.5f), new(-.9f,0,4.1f) };
             // The note visuals and pickup points are authored in the scene as Paper.prefab anchors.
             // Do not create runtime Cube stand-ins here: BindLayout already registers the pickup
@@ -1342,6 +1421,12 @@ namespace BreadPrototype
         {
             if (companion != null || room != Room.Village || progress.activePet < 0) return;
             companion = PlantFriend(PetName, progress.activePet, roomProps);
+            // The visuals go under one child that hops while the pet walks; the body capsule stays on the root.
+            companionHop = new GameObject("통통").transform;
+            companionHop.SetParent(companion, false);
+            for (int i = companion.childCount - 1; i >= 0; i--)
+                if (companion.GetChild(i) != companionHop) companion.GetChild(i).SetParent(companionHop, false);
+            companionHopPhase = 0;
             MakeMover(companion);
             companion.localScale = Vector3.one * .42f;
             companion.position = BesideHero();
@@ -1360,6 +1445,7 @@ namespace BreadPrototype
             progress.pets |= 1 << kind;
             progress.petNames[kind] = name;
             progress.petFullness[kind] = 100;
+            progress.petBond[kind] = Mathf.Max(progress.petBond[kind], PetBondStart);
             Vector3 position = BesideHero();
             VillageWalker wild = walkers.Find(walker => walker.Animal && walker.Index == kind);
             if (wild != null)
@@ -1394,7 +1480,7 @@ namespace BreadPrototype
             if (companion == null) return;
             Vector3 direction = Flat(hero.position - companion.position);
             // A starving pet sits down and waits to be fed.
-            if (direction.sqrMagnitude <= 1.5f || fullness <= 0) return;
+            if (direction.sqrMagnitude <= 1.5f || fullness <= 0) { CompanionHop(false, dt); return; }
             companion.rotation = Quaternion.LookRotation(direction);
             if (direction.sqrMagnitude > 49 && fullness >= HungryLevel)
             {
@@ -1402,7 +1488,31 @@ namespace BreadPrototype
                 return;
             }
             float speed = fullness < HungryLevel ? 2.2f : 5.3f;
-            companion.position = WalkerStep(companion.position, direction.normalized * (speed * dt), .15f);
+            Vector3 from = companion.position;
+            companion.position = WalkerStep(from, direction.normalized * (speed * dt), .15f);
+            CompanionHop((companion.position - from).sqrMagnitude > 1e-6f, dt, fullness < HungryLevel);
+        }
+
+        // Boing, boing: while the pet walks it bounces in little hops (squashing as it lands, stretching as it
+        // leaves the ground); standing still, it finishes the hop it is in and settles.
+        private Transform companionHop;
+        private float companionHopPhase;
+        private const float HopHeight = .55f, HopsPerSecond = 3.4f;
+
+        private void CompanionHop(bool moving, float dt, bool tired = false)
+        {
+            if (companionHop == null) return;
+            if (moving || companionHopPhase % 1 > .02f)
+            {
+                companionHopPhase += dt * (tired ? HopsPerSecond * .6f : HopsPerSecond);
+                if (!moving && companionHopPhase % 1 < dt * HopsPerSecond) companionHopPhase = Mathf.Floor(companionHopPhase);
+            }
+            float t = companionHopPhase % 1;
+            // Height in the root's (scaled) space; the squash is strongest at the ground.
+            float lift = Mathf.Sin(t * Mathf.PI) * HopHeight * (tired ? .5f : 1);
+            float squash = Mathf.Cos(t * Mathf.PI * 2) * .09f * (moving ? 1 : 0);
+            companionHop.localPosition = new Vector3(0, lift, 0);
+            companionHop.localScale = new Vector3(1 + squash * .6f, 1 - squash, 1 + squash * .6f);
         }
 
         private void FeedPet(int kind)
@@ -1416,8 +1526,14 @@ namespace BreadPrototype
             progress.treats--;
             progress.treatsFed++;
             progress.petFullness[kind] = Mathf.Min(100, progress.petFullness[kind] + 45);
+            // Each treat: 애정도 +10%; every 10% gained makes the village like the bakery a little more.
+            int bond = Mathf.Min(100, progress.petBond[kind] + PetBondPerTreat);
+            bool closer = bond > progress.petBond[kind];
+            progress.petBond[kind] = bond;
+            if (closer) progress.goodwill++;
             Save();
-            Notify(Josa(progress.petNames[kind], "이", "가") + " 펫 간식을 맛있게 먹었어요!");
+            Notify(Josa(progress.petNames[kind], "이", "가") + " 펫 간식을 맛있게 먹었어요!" +
+                (closer ? $" 애정도 {bond}% · 마을 호감도 +1" : ""));
         }
 
         private Vector3 VaryBakerPosition(Transform baker)
@@ -1473,7 +1589,7 @@ namespace BreadPrototype
             string name = room == Room.Bread ? "몽실" : "라떼";
             Transform bakerModel = Creature(name, accent, Cream, area);
             bakerModel.position = baker;
-            AddSpot(Application.isPlaying ? VaryBakerPosition(bakerModel) : baker, name + "와 이야기", Interaction.Baker, TalkBaker, parent: bakerModel);
+            AddSpot(Application.isPlaying ? VaryBakerPosition(bakerModel) : baker, Josa(name,"과","와") + " 이야기", Interaction.Baker, TalkBaker, parent: bakerModel);
         }
 
         private void EncloseInterior(Transform interior)
@@ -1561,6 +1677,84 @@ namespace BreadPrototype
             }
         }
 
+        // 비밀정원 hides the thief as a seated guest; the other shops use baskets.
+        private string HideLabel => room == Room.Dessert ? "의자에 앉아 손님인 척하기" : "바구니에 숨기";
+
+        private Vector3 standBeforeSitting;
+        // How far the seated pose's hip joints sit above the player's feet point (Pose_Sit at the player's scale).
+        private const float SeatedHipHeight = .36f;
+
+        // The furniture a hide point sits under (a guest chair, a basket), found from the point's position.
+        private Transform HideFurniture(Vector3 point)
+        {
+            if (HasLayout)
+                foreach (Anchor anchor in layouts[(int)room].anchors)
+                    if (anchor.interaction == Interaction.Hide && anchor.point != null && (anchor.point.position - point).sqrMagnitude < .01f)
+                        return anchor.point.parent;
+            return null;
+        }
+
+        // Lowers the thief into the basket of this hide point so only the face shows over the rim,
+        // turned toward where they climbed in from.
+        private bool PeekFrom(Vector3 point)
+        {
+            Collider basket = HideFurniture(point)?.GetComponentInChildren<Collider>();
+            if (basket == null) return false;
+            Bounds b = basket.bounds;
+            float neck = heroAnimator != null && heroAnimator.GetBoneTransform(HumanBodyBones.Head) is Transform head
+                ? head.position.y - hero.position.y : 1.1f;
+            hero.position = new Vector3(b.center.x, b.max.y - neck + .08f, b.center.z);
+            Vector3 facing = Flat(standBeforeSitting - b.center);
+            if (facing.sqrMagnitude > .001f) hero.rotation = Quaternion.LookRotation(facing);
+            return true;
+        }
+
+        // Sits the thief on the chair whose hide point this is: on its seat, facing the way the chair faces
+        // (the chair model's +Z points out from the backrest).
+        // How far the seat reaches from its middle toward its front. A turned chair's world bounds are larger than
+        // the seat, so a box collider is measured along its own axes.
+        private static float HalfDepth(Collider seat, Bounds b, Vector3 facing)
+        {
+            if (seat is BoxCollider box)
+            {
+                Transform t = box.transform;
+                Vector3 half = Vector3.Scale(box.size * .5f, t.lossyScale);
+                return Mathf.Abs(Vector3.Dot(facing, t.right)) * Mathf.Abs(half.x) + Mathf.Abs(Vector3.Dot(facing, t.up)) * Mathf.Abs(half.y)
+                    + Mathf.Abs(Vector3.Dot(facing, t.forward)) * Mathf.Abs(half.z);
+            }
+            return Mathf.Min(b.extents.x, b.extents.z);
+        }
+
+        // Hip to knee of the player's rig (world units), for seating her at the right depth.
+        private float ThighLength()
+        {
+            Animator animator = hero.GetComponentInChildren<Animator>();
+            Transform hip = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg) : null;
+            Transform knee = animator != null && animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg) : null;
+            return hip != null && knee != null ? Vector3.Distance(hip.position, knee.position) : .22f;
+        }
+
+        private void SitOn(Vector3 point)
+        {
+            Transform chair = HideFurniture(point);
+            Collider seat = chair != null ? chair.GetComponentInChildren<Collider>() : null;
+            if (seat == null) { hero.position = point; return; }
+            Bounds b = seat.bounds;
+            float top = Mathf.Min(b.max.y, GroundHeight(point, point.y) + .75f);
+            Vector3 facing = Flat(chair.forward).normalized;
+            // Sit toward the front of the seat: the knees go just past its front edge so the shins hang down in
+            // front of the chair (sat in the middle, her short legs ended inside the seat and the feet vanished).
+            Vector3 middle = new(b.center.x, top - SeatedHipHeight, b.center.z);
+            if (facing.sqrMagnitude > .001f)
+            {
+                float halfDepth = HalfDepth(seat, b, facing);
+                float thigh = ThighLength();
+                middle += facing * Mathf.Max(0, halfDepth - thigh * .8f);
+                hero.rotation = Quaternion.LookRotation(facing);
+            }
+            hero.position = middle;
+        }
+
         private void ToggleHide()
         {
             hiding = 1 - hiding;
@@ -1572,16 +1766,31 @@ namespace BreadPrototype
                 hero.gameObject.SetActive(true);
                 if (hiding == 1)
                 {
-                    Spot chair = Nearest();
-                    if (chair != null) hero.position = chair.Position;
+                    // Remember where the thief stood so standing up puts them back there, not stuck in the chair.
+                    standBeforeSitting = hero.position;
+                    if (Nearest() is Spot chair) SitOn(chair.Position);
                     Sfx("chair");
                     Notify("의자에 앉아 손님인 척해요. E 키로 일어나기.");
                 }
-                else Notify("손님인 척하기를 그만뒀어요.");
+                else
+                {
+                    hero.position = standBeforeSitting;
+                    Notify("손님인 척하기를 그만뒀어요.");
+                }
                 return;
             }
             guestPretending = false;
-            hero.gameObject.SetActive(hiding == 0);
+            if (hiding == 1)
+            {
+                // Down in the basket with only the face above the rim; without a basket to fit, vanish as before.
+                standBeforeSitting = hero.position;
+                if (!(Nearest() is Spot basket && PeekFrom(basket.Position))) hero.gameObject.SetActive(false);
+            }
+            else
+            {
+                hero.position = standBeforeSitting;
+                hero.gameObject.SetActive(true);
+            }
             Notify(hiding == 1 ? "바구니에 숨었어요. E 키로 나오기." : "바구니에서 나왔어요.");
         }
 
@@ -1714,7 +1923,7 @@ namespace BreadPrototype
                 caughtUntil = Now + 1.05f;
                 foreach (Watch patrolWatch in watches)
                     if (patrolWatch.Body != null) ResetWatch(patrolWatch,0);
-                Notify("들켰다! " + SneakWay + "로 돌아왔어요. 챙긴 물건은 그대로예요.");
+                Notify("들켰다! " + Josa(SneakWay,"으로","로") + " 돌아왔어요. 챙긴 물건은 그대로예요.");
                 Save();
                 return;
             }
@@ -1733,7 +1942,7 @@ namespace BreadPrototype
             }
             Sfx("caught");
             Show(owner + ": " + line);
-            SetSpeaker(owner, SpeciesOf(guardBody) ?? SpeciesNear(guardBody.position));
+            SetSpeaker(owner, SpeciesOf(guardBody) ?? SpeciesNear(guardBody.position) ?? speakerSpecies);
             afterDialogueAction = () =>
             {
                 Enter(room,Entrance);
@@ -1808,9 +2017,10 @@ namespace BreadPrototype
             else watch.Path = null;
             direction.y = 0;
             watch.Body.rotation = Quaternion.LookRotation(direction);
-            float speed = watch.Chasing ? (watch.Angry ? 3.9f : 5.1f) : room == Room.Baguette ? 1.85f : 2.35f;
+            float speed = watch.Chasing ? (watch.Angry ? 3.9f : 5.1f) : PatrolSpeed;
             Vector3 before = watch.Body.position;
-            watch.Body.position = Move(before,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),radius);
+            // On patrol they walk around the thief like anyone else; a chase is meant to reach them.
+            watch.Body.position = Move(before,direction.normalized * Mathf.Min(direction.magnitude,dt*speed),radius,watch.Body,!watch.Chasing);
             bool stalled = (watch.Body.position - before).sqrMagnitude < 1e-6f;
             // A patrol point that cannot be reached at all is given up rather than walked into.
             watch.Stalled = stalled && !watch.Chasing ? watch.Stalled + dt : 0;
@@ -1823,7 +2033,13 @@ namespace BreadPrototype
         {
             int samples = Mathf.CeilToInt(Vector3.Distance(from, to) / .15f);
             for (int i = 1; i < samples; i++)
-                if (Blocked(Vector3.Lerp(from, to, (float)i / samples), 0)) return true;
+            {
+                // Each sample stands on the ground beneath it, so a hill (e.g. the flower friend's) isn't a wall.
+                Vector3 p = Vector3.Lerp(from, to, (float)i / samples);
+                if (BlockedByRects(p, 0)) return true;
+                float ground = GroundHeight(p, p.y);
+                if (PhysicsBlocked(new Vector3(p.x, ground, p.z), 0, ground > area.position.y + .02f)) return true;
+            }
             return false;
         }
 
@@ -1839,21 +2055,51 @@ namespace BreadPrototype
             return false;
         }
 
-        private Vector3 Move(Vector3 p, Vector3 velocity, float radius)
+        // Patrol walking speed in the break-in shops (그믐화덕 a little slower than 비밀정원).
+        private float PatrolSpeed => room == Room.Baguette ? 2.5f : 3f;
+
+        // One walking step for a shop character: around furniture and scene colliders, and — given who is walking —
+        // around the other characters and (avoidHero) the player, waiting rather than walking through them.
+        private Vector3 Move(Vector3 p, Vector3 velocity, float radius, Transform self = null, bool avoidHero = false)
         {
             Vector3 next = p;
             Vector3 clamped = ClampToRoom(p + velocity);
-            // Someone already touching furniture (placed close to it in the scene) may step away, but not deeper in.
+            if (self != null && CharacterInTheWay(self, p, clamped, radius, avoidHero)) return p;
+            // Someone already touching furniture (placed close to it in the scene) may only step out of it:
+            // straight to a free spot, or farther from the furniture without running into anything else.
             if (NpcBlocked(p, radius))
             {
-                float depth = FurnitureClearance(p);
-                return FurnitureClearance(clamped) >= depth ? clamped : p;
+                if (!NpcBlocked(clamped, radius)) return clamped;
+                bool awayFromFurniture = FurnitureClearance(clamped) > FurnitureClearance(p) + 1e-4f;
+                bool intoCollider = Blocked(clamped, radius) && !Blocked(p, radius);
+                return awayFromFurniture && !intoCollider ? clamped : p;
             }
             next.x = clamped.x;
             if (NpcBlocked(next, radius)) next.x = p.x;
             next.z = clamped.z;
             if (NpcBlocked(next, radius)) next.z = p.z;
             return next;
+        }
+
+        // Another character's body (or the player's) that this step would walk into. Stepping away is always allowed.
+        private bool CharacterInTheWay(Transform self, Vector3 from, Vector3 to, float radius, bool avoidHero)
+        {
+            if (avoidHero && hero.gameObject.activeInHierarchy && hiding == 0 && Closer(hero.position, HeroRadius + radius, from, to)) return true;
+            foreach (CapsuleCollider body in bodies)
+            {
+                if (body == null || !body.enabled || !body.gameObject.activeInHierarchy) continue;
+                Transform owner = body.transform;
+                if (owner == hero || owner == self || owner.IsChildOf(self) || self.IsChildOf(owner)) continue;
+                Vector3 scale = owner.lossyScale;
+                if (Closer(owner.TransformPoint(body.center), body.radius * Mathf.Max(scale.x, scale.z) + radius, from, to)) return true;
+            }
+            return false;
+        }
+
+        private static bool Closer(Vector3 center, float reach, Vector3 from, Vector3 to)
+        {
+            float before = Flat(center - from).sqrMagnitude, after = Flat(center - to).sqrMagnitude;
+            return after < reach * reach && after < before;
         }
 
         // Scene colliders are often smaller than the furniture they sit in (a capsule under a round table top),
@@ -1953,7 +2199,7 @@ namespace BreadPrototype
                 NpcGreeter greeter = NpcGreeter.Greet(spot.Position, () => mode != ScreenMode.Explore);
                 // The speech bubble shows who is talking, waving.
                 if (mode == ScreenMode.Dialogue)
-                    SetSpeaker(greeter != null ? greeter.SpeakerName : null, SpeciesOf(spot.Body) ?? greeter?.Species ?? SpeciesNear(spot.Position));
+                    SetSpeaker(greeter != null ? greeter.SpeakerName : null, SpeciesOf(spot.Body) ?? greeter?.Species ?? SpeciesNear(spot.Position) ?? speakerSpecies);
             }
         }
 
@@ -1963,7 +2209,8 @@ namespace BreadPrototype
             int index = (int)room - 1;
             bool stealth = OnMission;
             bool escaped = stealth && progress.fieldBake;
-            float doorClearance = villagePlazaLayout && index == 0 ? 1.65f : .5f;
+            // 내 빵집's door is up its front steps: come out onto the top step.
+            float doorClearance = villagePlazaLayout && index == 0 ? .2f : .5f;
             // SneakOut explicitly requests the secret passage; do not downgrade it to the front door
             // if mission flags changed while the player was inside.
             bool sneaking = throughPassage;
@@ -2270,7 +2517,7 @@ namespace BreadPrototype
             int bit = 1 << bitIndex;
             if ((progress.promotedToday & bit) != 0) { Show(name + ": 안녕! 아까 준 빵 정말 맛있었어."); return; }
             if (progress.samples <= (baitDish != null ? 1 : 0)) { Show(name + ": 안녕! 오늘도 좋은 하루 보내~"); return; }
-            progress.samples--;
+            UseSample();
             progress.promotedToday |= bit;
             progress.goodwill++;
             CountDailyAction(1);
@@ -2297,16 +2544,27 @@ namespace BreadPrototype
             if (baitTarget == null) { Notify("식물 친구 가까이에서 놓아 보세요."); return; }
             progress.baitDishes--;
             Save();
-            baitDish = Primitive(PrimitiveType.Cylinder,"빵 미끼 접시",hero.position + Vector3.up*.07f,
-                new(.5f,.035f,.5f),Cream,roomProps);
-            Primitive(PrimitiveType.Sphere,"미끼 빵",new(0,1.2f,0),new(.55f,.7f,.55f),Gold,baitDish.transform);
+            if (baitDishTemplate != null)
+            {
+                baitDish = Instantiate(baitDishTemplate, roomProps);
+                baitDish.name = "빵 미끼 접시";
+                baitDish.transform.SetPositionAndRotation(new Vector3(hero.position.x, GroundHeight(hero.position, hero.position.y), hero.position.z),
+                    Quaternion.Euler(0, hero.eulerAngles.y, 0) * baitDishTemplate.transform.localRotation);
+                baitDish.SetActive(true);
+            }
+            else
+            {
+                baitDish = Primitive(PrimitiveType.Cylinder,"빵 미끼 접시",hero.position + Vector3.up*.07f,
+                    new(.5f,.035f,.5f),Cream,roomProps);
+                Primitive(PrimitiveType.Sphere,"미끼 빵",new(0,1.2f,0),new(.55f,.7f,.55f),Gold,baitDish.transform);
+            }
             Notify("접시를 놓았어요. 식물 친구가 가까이 올 때까지 기다려요.");
         }
 
         private void CompleteBreadBait(VillageWalker walker)
         {
             RefreshDaily();
-            progress.samples--;
+            UseSample();
             progress.befriendedToday |= 1 << walker.Index;
             CountDailyAction(2);
             Save();
@@ -2453,7 +2711,7 @@ namespace BreadPrototype
 
         // Off-mission the shop's owner strolls along the "평소 동선" points placed under the shop (in order, looping),
         // pausing at each one. They stop and face the player who comes close, and resume afterwards.
-        private const float StrollSpeed = 1.1f, StrollPause = 1.3f, StrollGreetRange = 1.8f;
+        private const float StrollSpeed = 1.6f, StrollPause = 1.3f, StrollGreetRange = 1.8f;
         private Transform stroller;
         private Vector3[] strollRoute;
         private int strollNext;
@@ -2524,7 +2782,7 @@ namespace BreadPrototype
             if (direction.sqrMagnitude < 1e-6f) direction = Flat(goal - stroller.position);
             stroller.rotation = Quaternion.RotateTowards(stroller.rotation, Quaternion.LookRotation(direction), 300 * dt);
             Vector3 before = stroller.position;
-            stroller.position = Move(before, direction.normalized * Mathf.Min(direction.magnitude, StrollSpeed * dt), radius);
+            stroller.position = Move(before, direction.normalized * Mathf.Min(direction.magnitude, StrollSpeed * dt), radius, stroller, true);
             if ((stroller.position - before).sqrMagnitude < 1e-6f)
             {
                 // Stuck on a corner: plan the way again once, then keep trying until the point is given up.

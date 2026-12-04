@@ -41,7 +41,7 @@ namespace BreadPrototype
             if (boardTitle == null) SetupBoardStyles();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), new Color(40 / 255f, 28 / 255f, 36 / 255f, .35f));
             Art("board_panel", new Rect(265, 26, 751, 661));
-            GUI.Label(new Rect(524, 147, 233, 51), "광장 게시판", boardTitle);
+            FitText(new Rect(524, 147, 233, 51), "광장 게시판", boardTitle);
 
             int current = CurrentBoardRow;
             int shown = viewedBoardRow < 0 ? current : viewedBoardRow;
@@ -55,14 +55,14 @@ namespace BreadPrototype
                 if (row == shown) Fill(new Rect(plate.x + 2, plate.yMax - 7, plate.width - 4, 3), new Color(.85f, .55f, .25f, .8f));
                 Color previous = GUI.color;
                 if (hovered) GUI.color = new Color(1, .93f, .82f);
-                GUI.Label(text, done ? BoardRowTitles[row] + "  · 완료" : BoardRowTitles[row], open ? boardRow : boardRowMuted);
+                FitText(text, done ? BoardRowTitles[row] + "  · 완료" : BoardRowTitles[row], open ? boardRow : boardRowMuted);
                 GUI.color = previous;
                 if (Clicked(plate, hovered)) viewedBoardRow = row;
             }
 
-            GUI.Label(new Rect(703, 276, 158, 28), "마을 안내", boardHeading);
+            FitText(new Rect(703, 276, 158, 28), "마을 안내", boardHeading);
             Art(BoardRowArt[shown], new Rect(739, 310, 86, 86));
-            GUI.Label(new Rect(660, 402, 245, 68), BoardDescription(shown, current), boardBody);
+            FitText(new Rect(660, 402, 245, 68), BoardDescription(shown, current), boardBody);
 
             // The button only belongs to the errand that is up now.
             if (shown == current && progress.errand < ErrandsDone)
@@ -75,14 +75,14 @@ namespace BreadPrototype
                 Color previous = GUI.color;
                 GUI.color = !enabled ? new Color(1, 1, 1, .5f) : hovered ? new Color(1, .95f, .86f) : Color.white;
                 SlicedArt("board_button", plateRect, 16);
-                GUI.Label(new Rect(660, 476, 245, 36), caption, boardButton);
+                FitText(new Rect(660, 476, 245, 36), caption, boardButton);
                 GUI.color = previous;
                 if (enabled && Clicked(plateRect, hovered)) { AdvanceVillageErrand(); viewedBoardRow = -1; }
             }
 
             Rect close = new(797, 539, 129, 37);
             if (Clicked(close, close.Contains(pointer))) CloseOverlay();
-            GUI.Label(new Rect(801, 543, 121, 29), "닫기", boardHeading);
+            FitText(new Rect(801, 543, 121, 29), "닫기", boardHeading);
         }
 
         private string BoardDescription(int row, int current)

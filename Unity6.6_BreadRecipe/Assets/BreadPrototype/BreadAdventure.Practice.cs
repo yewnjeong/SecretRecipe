@@ -71,12 +71,12 @@ namespace BreadPrototype
 
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
             Art("practice_panel", new Rect(266, 87, 751, 501));
-            GUI.Label(new Rect(396, 143, 158, 34), "연습을 해보자!", practiceTitle);
+            FitText(new Rect(396, 143, 158, 34), "연습을 해보자!", practiceTitle);
 
             DrawPracticeList();
             DrawPracticeDetails();
 
-            GUI.Label(new Rect(688, 475, 290, 70), "배운 빵을 다시 만들고\n레시피별 성공 횟수를 기록해요.", practiceFooter);
+            FitText(new Rect(688, 475, 290, 70), "배운 빵을 다시 만들고\n레시피별 성공 횟수를 기록해요.", practiceFooter);
             Rect close = new(946, 121, 41, 39);
             if (Clicked(close, close.Contains(pointer))) CloseOverlay();
         }
@@ -120,9 +120,9 @@ namespace BreadPrototype
                 {
                     Art("bread/" + BreadArt[i], new Rect(tape.x + 26, tape.y + 4, 58, 58));
                     FitLabel(new Rect(tape.x + 106, tape.y + 7, 130, 28), Recipes[i].Name, practiceRow, 15);
-                    GUI.Label(new Rect(tape.x + 106, tape.y + 33, 130, 26), $"성공 {progress.practiceSuccesses[i]}회", practiceRow);
+                    FitText(new Rect(tape.x + 106, tape.y + 33, 130, 26), $"성공 {progress.practiceSuccesses[i]}회", practiceRow);
                 }
-                else GUI.Label(new Rect(tape.x + 8, tape.y + 8, 230, 48), "(?)", practiceTitle);
+                else FitText(new Rect(tape.x + 8, tape.y + 8, 230, 48), "(?)", practiceTitle);
                 if (known && Clicked(row, hovered)) practiceSelected = i;
             }
             GUI.EndGroup();
@@ -139,8 +139,8 @@ namespace BreadPrototype
             int i = practiceSelected;
             if (i < 0)
             {
-                GUI.Label(new Rect(868, 163, 134, 60), "(?)", practiceName);
-                GUI.Label(new Rect(735, 353, 240, 60), "아직 배운 레시피가 없어요.", practiceInfo);
+                FitText(new Rect(868, 163, 134, 60), "(?)", practiceName);
+                FitText(new Rect(735, 353, 240, 60), "아직 배운 레시피가 없어요.", practiceInfo);
                 return;
             }
             Recipe recipe = Recipes[i];
@@ -148,10 +148,10 @@ namespace BreadPrototype
             Art("bread/" + BreadArt[i], new Rect(712, 150, 130, 130));
             FitLabel(new Rect(868, 163, 134, 60), recipe.Name, practiceName, 14);
             string source = recipe.Kitchen == Room.Home ? $"{HomeName}에서\n새로 만든 레시피에요." : $"{RoomName(recipe.Kitchen)}에서\n훔친 레시피에요.";
-            GUI.Label(new Rect(868, 210, 140, 70), source, practiceSource);
+            FitText(new Rect(868, 210, 140, 70), source, practiceSource);
             int stars = BreadDifficulty[i];
-            GUI.Label(new Rect(735, 303, 213, 60), "난이도  " + new string('★', stars) + new string('☆', 5 - stars), practiceInfo);
-            GUI.Label(new Rect(735, 353, 260, 60), BreadBlurbs[i], practiceInfo);
+            FitText(new Rect(735, 303, 213, 60), "난이도  " + new string('★', stars) + new string('☆', 5 - stars), practiceInfo);
+            FitText(new Rect(735, 353, 260, 60), BreadBlurbs[i], practiceInfo);
 
             // The button lifts a couple of pixels and its words turn warm under the pointer.
             Rect start = new(744, 416, 192, 54);
@@ -159,7 +159,7 @@ namespace BreadPrototype
             float lift = hovered ? -2 : 0;
             Art("practice_start", new Rect(start.x, start.y + lift, start.width, start.height));
             practiceButton.normal.textColor = hovered ? ContinueInk : HudInk;
-            GUI.Label(new Rect(750, 416 + lift, 181, 56), "연습 시작", practiceButton);
+            FitText(new Rect(750, 416 + lift, 181, 56), "연습 시작", practiceButton);
             if (Clicked(start, hovered)) StartPractice(i);
         }
     }

@@ -64,7 +64,11 @@ namespace BreadPrototype
             Vector2 padding = new((Screen.width - CanvasWidth * scale) * .5f, (Screen.height - CanvasHeight * scale) * .5f);
             Vector2 screenPointer = Mouse.current?.position.ReadValue() ?? Vector2.negativeInfinity;
             pointer = (new Vector2(screenPointer.x, Screen.height - screenPointer.y) - padding) / scale;
+#if UNITY_EDITOR
+            AutoplayGUI();
+#endif
             GUI.matrix = Matrix4x4.TRS(padding, Quaternion.identity, new Vector3(scale, scale, 1));
+            fxCanvasMatrix = GUI.matrix;
             if (TrailerHud == TrailerHudMode.DialogueOnly)
             {
                 if (mode == ScreenMode.Dialogue) DrawDialogue();
@@ -94,6 +98,8 @@ namespace BreadPrototype
                 case ScreenMode.Album: DrawAlbum(); break;
                 case ScreenMode.Title: DrawTitle(scale, padding); break;
             }
+            DrawUiFx();
+            DrawTransition();
             pointerDown = pointerUp = timingPressed = false;
         }
 
@@ -203,7 +209,7 @@ namespace BreadPrototype
             bool hovered = GUI.enabled && rect.Contains(pointer);
             if (hovered) background = Color.Lerp(background, Color.white, .24f);
             Fill(rect, background);
-            GUI.Label(rect, text, buttonStyle);
+            FitText(rect, text, buttonStyle);
             return Clicked(rect, hovered);
         }
 
@@ -228,7 +234,7 @@ namespace BreadPrototype
         }
 
         private void Label(float x, float y, float w, float h, string text, GUIStyle style)
-            => GUI.Label(new Rect(x,y,w,h), text, style);
+            => FitText(new Rect(x,y,w,h), text, style);
 
         private string Objective()
         {
@@ -239,16 +245,31 @@ namespace BreadPrototype
             if (OnMission)
             {
                 if (progress.fieldBake) return "빵을 완성했어요. 들키지 않게 빠져나가요.";
-                if (progress.sampleAttempted && !progress.evidenceDisposed && ClueCount() > 0)
-                    return "쪽지를 먼저 버려야 해요.";
-                if (ClueCount() == RequiredClues && !progress.sampleStolen)
-                    return "시식용 빵을 찾아서 먹어봐요.";
-                return $"들키지 않고 비법을 알아내요.  쪽지 {ClueCount()} / {RequiredClues}";
+                return SneakStep(true);
             }
             if (progress.pending >= 0 && progress.quest != 7)
                 return $"완성한 {Recipes[progress.pending].Name}을 의뢰인에게 전달해요.";
+            // A break-in recipe shows the same next step from anywhere (the village, home, another shop).
+            if (progress.accepted && Current.Kitchen is Room.Baguette or Room.Dessert) return SneakStep(false);
             if (progress.accepted) return $"{RoomName(Current.Kitchen)}의 작업대에서 {Current.Name} 만들기";
             return string.Format(Targets[progress.quest], HomeName);
+        }
+
+        // The break-in steps in the order the workbench asks for (그믐화덕 and 비밀정원 alike):
+        // sneak in and find the notes → throw them in the bin → eat the tasting bread → bake at the workbench.
+        // Inside the shop the place is implied; elsewhere the card names it and how to get in.
+        private string SneakStep(bool inside)
+        {
+            Room kitchen = Current.Kitchen;
+            string shop = RoomName(kitchen);
+            int need = kitchen == Room.Baguette ? 2 : 3, have = 0;
+            for (int i = 0; i < need; i++) have += (progress.clues >> i) & 1;
+            if (have < need)
+                return inside ? $"들키지 않고 비법 쪽지를 찾아요.  쪽지 {have} / {need}"
+                    : $"{shop} {(kitchen == Room.Dessert ? "탑 창문" : "책장")}으로 몰래 들어가 쪽지를 찾아요.  쪽지 {have} / {need}";
+            if (!progress.evidenceDisposed) return inside ? "모은 쪽지를 휴지통에 몰래 버려요." : $"{shop}에 몰래 들어가 쪽지를 휴지통에 버려요.";
+            if (!progress.sampleStolen) return inside ? "시식용 빵을 찾아서 먹어봐요." : $"{shop}에 몰래 들어가 시식용 빵을 찾아 먹어봐요.";
+            return inside ? $"작업대에서 {Current.Name} 만들기" : $"{shop}에 몰래 들어가 작업대에서 {Current.Name} 만들기";
         }
 
         // Layout from the UI editor's "탐험 HUD" screen: the quest panel (with coins and goodwill on its tab)
@@ -278,7 +299,7 @@ namespace BreadPrototype
                 return;
             }
             // Normalize legacy scene/prefab prompt text so old "찬장" labels never leak into the live HUD.
-            string promptText = hiding == 1 ? "바구니에서 나오기" : nearest.Text;
+            string promptText = hiding == 1 ? (room == Room.Dessert ? "의자에서 일어나기" : "바구니에서 나오기") : nearest.Text;
             promptText = promptText.Replace("찬장에 숨기", "바구니에 숨기")
                 .Replace("찬장에서 나오기", "바구니에서 나오기");
             DrawInteractPrompt("[E]  " + promptText);
@@ -322,7 +343,7 @@ namespace BreadPrototype
                 LayerLabel(caption.Rect, "닫기", hovered ? menuTapeHover : menuTape, caption, 1);
                 caption.color = color;
             }
-            else if (caption == null) GUI.Label(new Rect(200, 520, 200, 50), "닫기", hovered ? menuTapeHover : menuTape);
+            else if (caption == null) FitText(new Rect(200, 520, 200, 50), "닫기", hovered ? menuTapeHover : menuTape);
             if (Clicked(button, hovered)) CloseOverlay();
         }
 
@@ -337,14 +358,40 @@ namespace BreadPrototype
             foldPressure = foldRolled = 0;
         }
 
+        // The ending captions: large Gaegu lettering in the middle of the screen, no panel behind it; a soft brown
+        // outline keeps it readable over the scene. Each caption fades in. Esc still skips (see Update).
+        [System.NonSerialized] private GUIStyle endingTitle, endingSub;
+
         private void DrawEnding()
         {
             float elapsed = Now-endingTime;
-            string heading = elapsed < 6 ? "갓 구운 별꽃빵" : elapsed < 12 ? "첫 번째 빵을 진열했어요" : PlayerName + "의 첫 번째 걸작!";
-            Panel(new Rect(327,522,626,126));
-            Label(348,533,584,53,heading,titleStyle);
-            Label(348,590,584,42,elapsed < 12 ? "폭신한 반죽 · 버터 결 · 딸기 필링 · 바삭한 별" : HomeName + "  ·  오늘부터 영업합니다",smallStyle);
-            if (Button(new Rect(1120,24,136,38),"건너뛰기",Paper)) EndCredits();
+            int phase = elapsed < 6 ? 0 : elapsed < 12 ? 1 : 2;
+            string heading = phase == 0 ? "갓 구운 별꽃빵" : phase == 1 ? "첫 번째 빵을 진열했어요" : PlayerName + "의 첫 번째 걸작!";
+            string line = phase < 2 ? "폭신한 반죽 · 버터 결 · 딸기 필링 · 바삭한 별" : HomeName + " · 오늘부터 영업합니다";
+            if (endingTitle == null)
+            {
+                Font bold = Resources.Load<Font>("Fonts/Gaegu-Bold");
+                endingTitle = new GUIStyle(GUI.skin.label) { font = bold, fontSize = 84, alignment = TextAnchor.MiddleCenter, wordWrap = true, clipping = TextClipping.Overflow };
+                endingSub = new GUIStyle(endingTitle) { fontSize = 38 };
+            }
+            float alpha = Mathf.SmoothStep(0, 1, (elapsed - phase * 6) / .8f);
+            OutlinedText(new Rect(90, 230, 1100, 120), heading, endingTitle, new Color(1, .97f, .88f, alpha), new Color(.36f, .22f, .14f, .85f * alpha), 3.5f);
+            OutlinedText(new Rect(90, 350, 1100, 60), line, endingSub, new Color(1, .93f, .78f, alpha), new Color(.36f, .22f, .14f, .8f * alpha), 2.5f);
+        }
+
+        // Text with an outline drawn as copies around it, then the fill on top.
+        private static void OutlinedText(Rect rect, string text, GUIStyle style, Color fill, Color outline, float width)
+        {
+            Color keep = style.normal.textColor;
+            style.normal.textColor = outline;
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * Mathf.PI / 6;
+                GUI.Label(new Rect(rect.x + Mathf.Cos(angle) * width, rect.y + Mathf.Sin(angle) * width + 1.5f, rect.width, rect.height), text, style);
+            }
+            style.normal.textColor = fill;
+            GUI.Label(rect, text, style);
+            style.normal.textColor = keep;
         }
     }
 }

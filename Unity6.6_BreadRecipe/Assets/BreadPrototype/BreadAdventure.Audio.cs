@@ -209,12 +209,15 @@ namespace BreadPrototype
             lastStepAt = Now;
             string surface = Sneaking ? "step_sneak" : room == Room.Village ? "step_dirt" : "step_floor";
             Sfx(surface, Walking ? .6f : Running ? 1.15f : 1, 1, .08f);
+            if (!Walking) FootstepFx();
         }
 
+        private static readonly int[] Pentatonic = { 0, 2, 4, 7, 9 };
         private int voicedChars;
         private string voicedLine;
 
-        // While a line types out, the speaker babbles a syllable every couple of letters, vowel taken from the Hangul.
+        // While a line types out, the speaker chirps (뾱 · 삐 · 뿌) every few letters. The vowel picks the chirp's shape
+        // and the letter picks a note of a five-note scale, so a line comes out as a tiny tune in the speaker's own pitch.
         private void UpdateVoice()
         {
             if (mode != ScreenMode.Dialogue || string.IsNullOrEmpty(dialogue)) { voicedLine = null; return; }
@@ -231,18 +234,19 @@ namespace BreadPrototype
             while (voicedChars < shown)
             {
                 char c = dialogue[voicedChars++];
-                if (voicedChars % 2 == 1 || c < '가' || c > '힣') continue;
+                if (voicedChars % 3 != 1 || c < '가' || c > '힣') continue;
                 // Medial vowel of the syllable: ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ
-                string v = ((c - '가') % 588 / 28) switch
+                string chirp = ((c - '가') % 588 / 28) switch
                 {
-                    0 or 2 or 9 => "a",
-                    1 or 3 or 5 or 7 or 10 or 11 or 15 => "e",
-                    4 or 6 or 8 or 12 or 14 => "o",
-                    13 or 16 or 17 or 18 => "u",
-                    _ => "i"
+                    0 or 2 or 4 or 6 or 8 or 9 or 12 or 14 => "voice_pop",
+                    13 or 16 or 17 or 18 => "voice_pup",
+                    _ => "voice_pip"
                 };
                 float pitch = speakerSpecies != null && VoicePitch.TryGetValue(speakerSpecies, out float p) ? p : 1;
-                Sfx("voice_" + v, 1, pitch * (1 + (voicedChars % 5) * .025f), .05f);
+                float note = Mathf.Pow(2, Pentatonic[c * 7 % Pentatonic.Length] / 12f);
+                // A line ending in ? or ! lifts its last chirps a little.
+                bool lift = dialogue.Length - voicedChars < 4 && (dialogue[^1] == '?' || dialogue[^1] == '!');
+                Sfx(chirp, 1, pitch * note * (lift ? 1.12f : 1), .02f);
             }
         }
 
@@ -294,7 +298,7 @@ namespace BreadPrototype
             SetupAudio();
             AudioState was = heard, now = ListenNow();
             heard = now;
-            if (was != null) PlayChanges(was, now);
+            if (was != null) { PlayChanges(was, now); PlayFxChanges(was, now); }
             else lastStepPosition = hero.position;
             UpdateMusicAndAmbience();
             // Steps and babble are background; they shouldn't stop a notice from chiming.

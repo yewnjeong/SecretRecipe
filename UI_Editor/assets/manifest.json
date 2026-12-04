@@ -1415,5 +1415,195 @@
     "w": 20,
     "h": 20,
     "textErased": false
+  },
+  "bake_fold_board": {
+    "label": "구름카페 · 접기 작업판",
+    "file": "assets/bake/fold_board.png",
+    "source": "BakeUI/fold_board.png",
+    "x": 384,
+    "y": 210,
+    "w": 495,
+    "h": 169,
+    "textErased": false
+  },
+  "bake_fold_dough": {
+    "label": "구름카페 · 반죽",
+    "file": "assets/bake/fold_dough.png",
+    "source": "BakeUI/fold_dough.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_butter": {
+    "label": "구름카페 · 버터",
+    "file": "assets/bake/fold_butter.png",
+    "source": "BakeUI/fold_butter.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_stage_1": {
+    "label": "구름카페 · 왼쪽 접기",
+    "file": "assets/bake/fold_stage_1.png",
+    "source": "BakeUI/fold_stage_1.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_stage_2": {
+    "label": "구름카페 · 오른쪽 접기",
+    "file": "assets/bake/fold_stage_2.png",
+    "source": "BakeUI/fold_stage_2.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_stage_5": {
+    "label": "구름카페 · 27겹 완성",
+    "file": "assets/bake/fold_stage_5.png",
+    "source": "BakeUI/fold_stage_5.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_sheet_3": {
+    "label": "구름카페 · 밀대 3겹 반죽",
+    "file": "assets/bake/fold_sheet_3.png",
+    "source": "BakeUI/fold_sheet_3.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_sheet_4": {
+    "label": "구름카페 · 밀대 9겹 반죽",
+    "file": "assets/bake/fold_sheet_4.png",
+    "source": "BakeUI/fold_sheet_4.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_pin_3": {
+    "label": "구름카페 · 밀대 (3겹)",
+    "file": "assets/bake/fold_pin_3.png",
+    "source": "BakeUI/fold_pin_3.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_pin_4": {
+    "label": "구름카페 · 밀대 (9겹)",
+    "file": "assets/bake/fold_pin_4.png",
+    "source": "BakeUI/fold_pin_4.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_fold_gauge": {
+    "label": "구름카페 · 힘 게이지",
+    "file": "assets/bake/fold_gauge.png",
+    "source": "BakeUI/fold_gauge.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_flour": {
+    "label": "굽기 · 그릇 속 밀가루",
+    "file": "assets/bake/bowl_flour.png",
+    "source": "BakeUI/bowl_flour.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_water": {
+    "label": "굽기 · 그릇 속 물",
+    "file": "assets/bake/bowl_water.png",
+    "source": "BakeUI/bowl_water.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_yeast": {
+    "label": "굽기 · 그릇 속 이스트",
+    "file": "assets/bake/bowl_yeast.png",
+    "source": "BakeUI/bowl_yeast.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_butter": {
+    "label": "굽기 · 그릇 속 버터",
+    "file": "assets/bake/bowl_butter.png",
+    "source": "BakeUI/bowl_butter.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_cream": {
+    "label": "굽기 · 그릇 속 딸기 크림",
+    "file": "assets/bake/bowl_cream.png",
+    "source": "BakeUI/bowl_cream.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_salt": {
+    "label": "굽기 · 그릇 속 소금",
+    "file": "assets/bake/bowl_salt.png",
+    "source": "BakeUI/bowl_salt.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_sugar": {
+    "label": "굽기 · 그릇 속 설탕",
+    "file": "assets/bake/bowl_sugar.png",
+    "source": "BakeUI/bowl_sugar.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
+  },
+  "bake_bowl_oil": {
+    "label": "굽기 · 그릇 속 기름",
+    "file": "assets/bake/bowl_oil.png",
+    "source": "BakeUI/bowl_oil.png",
+    "x": 0,
+    "y": 0,
+    "w": 10,
+    "h": 10,
+    "textErased": false
   }
 }

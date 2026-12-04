@@ -55,17 +55,21 @@ namespace BreadPrototype
             "구름카페의 시식 행사에서 접기 기술을 배우자.",
             "와앙을 찾아 버터 결 식빵 의뢰를 듣자.",
             "비밀정원에 들키지 않고 들어갈 방법을 찾자.",
-            "밤톨을 찾아 별꽃빵 의뢰를 듣자.",
+            "밤톨을 찾아 딸기 크림 크루아상 의뢰를 듣자.",
             "{0}에서 별꽃빵을 완성해 진열하자."
         };
         private static readonly string[] PetKinds = { "새싹", "꽃새싹" };
-        private const int NameLimit = 10, BaitsToBefriend = 3;
+        private const int NameLimit = 5, BaitsToBefriend = 3, PetBondStart = 10, PetBondPerTreat = 10;
         private const float HungryLevel = 25, FullnessLossPerSecond = 100f / 600;
         private static readonly string[] Ingredients = { "밀가루", "물", "이스트", "버터", "딸기 크림", "소금", "설탕", "기름" };
         private static readonly string[] Techniques = { "부드러운 발효", "바삭한 굽기", "버터 층 접기", "달콤한 필링" };
         private static readonly string[] Roles = { "폭신한 반죽", "바삭한 별 장식", "버터 결", "딸기 필링" };
         private static readonly int[] BasicRecipes = { 0, 1, 3, 5 };
         private static readonly string[] FailedBreads = { "돌멩이 번", "꼬불 반죽", "보랏빛 빵" };
+        // A failure made while baking a known bread is named after it: "돌멩이 깜빠뉴", "꼬불 크루아상" …
+        private static readonly string[] FailedKinds = { "돌멩이", "꼬불", "보랏빛" };
+        private static string FailedName(int kind, int recipe) =>
+            recipe >= 0 && recipe < Recipes.Length ? FailedKinds[kind] + " " + Recipes[recipe].Name : FailedBreads[kind];
         private const float MouseLookSensitivity = .11f;
         private const string SaveKey = "BreadPrototype.Save.v1";
 
@@ -77,6 +81,8 @@ namespace BreadPrototype
             public int pending = -1;
             public int samples, goodwill, dailyDate, dailyKind, dailyState, dailyScore, dailyCoins, promotedToday, befriendedToday;
             public int baitDishes;
+            // Which bread each 시식용 빵 is (recipe index, -1 if unknown), oldest first; its length follows samples.
+            public System.Collections.Generic.List<int> sampleBreads = new();
             public bool sampleAttempted;
             // Bit per fallen chair stood back up for the plaza clean-up errand.
             public int chairsFixed;
@@ -88,6 +94,11 @@ namespace BreadPrototype
             public string[] petNames = new string[2];
             // Breads eaten before a wild friend agrees to come home, and each pet's fullness (0-100).
             public int[] petAffinity = new int[2];
+            // A pet's 애정도 (percent): 10 when it comes home, +10 per 펫 간식, up to 100.
+            public int[] petBond = new int[2];
+            // For each 실패작 kind, the bread that was being made when it came out (-1: not known), so the
+            // collection shows that bread's burnt picture.
+            public int[] failedFrom = { -1, -1, -1 };
             public float[] petFullness = { 100, 100 };
             // 하루 흐름: 0..1 through the current day (see DayCycle) and which day it is.
             public float dayClock;
@@ -144,9 +155,10 @@ namespace BreadPrototype
         private bool Finished => progress.quest == Recipes.Length;
         private bool Infiltration => room is Room.Baguette or Room.Dessert;
         private bool OnMission => !Finished && room == Current.Kitchen && Infiltration && !progress.publicVisit;
-        // Shift walks slowly anywhere (and sneaks past guards on a mission); Ctrl runs.
+        // Shift walks slowly anywhere (and sneaks past guards on a mission). There is no run key; only the
+        // trailer director still runs.
         private bool Walking => TrailerWalking || Keyboard.current?.shiftKey.isPressed == true;
-        private bool Running => !Walking && (TrailerRunning || Keyboard.current?.ctrlKey.isPressed == true);
+        private bool Running => !Walking && TrailerRunning;
         private bool Sneaking => OnMission && Walking;
         // The star garnish and flower dough are baked separately.
         private int OvenChecks => bakeRecipe == 7 ? Recipes[bakeRecipe].OvenChecks / 2 : Recipes[bakeRecipe].OvenChecks;
@@ -169,6 +181,8 @@ namespace BreadPrototype
         private void Start()
         {
             Application.targetFrameRate = 60;
+            // The scene keeps the bait dish's original for editing; only copies of it appear in play.
+            if (baitDishTemplate != null) baitDishTemplate.SetActive(false);
             Load();
             RefreshAlbum();
             CreateWorld();
@@ -228,6 +242,10 @@ namespace BreadPrototype
                 progress.baitDishes = 1;
                 progress.purchases &= ~(1 << 3);
             }
+            // Older saves only counted samples; those breads show the generic picture.
+            progress.sampleBreads ??= new();
+            while (progress.sampleBreads.Count > progress.samples) progress.sampleBreads.RemoveAt(progress.sampleBreads.Count - 1);
+            while (progress.sampleBreads.Count < progress.samples) progress.sampleBreads.Add(-1);
             progress.quest = Mathf.Clamp(progress.quest, 0, Recipes.Length);
             progress.room = Mathf.Clamp(progress.room, 0, ShopNames.Length - 1);
             progress.errand = Mathf.Clamp(progress.errand, 0, ErrandsDone);
@@ -241,6 +259,17 @@ namespace BreadPrototype
                 Array.Resize(ref progress.petAffinity, PetKinds.Length);
             if (progress.petFullness == null || progress.petFullness.Length != PetKinds.Length)
                 progress.petFullness = new float[] { 100, 100 };
+            if (progress.failedFrom == null || progress.failedFrom.Length != FailedBreads.Length)
+            {
+                int[] known = progress.failedFrom ?? Array.Empty<int>();
+                progress.failedFrom = new int[FailedBreads.Length];
+                for (int i = 0; i < FailedBreads.Length; i++) progress.failedFrom[i] = i < known.Length ? known[i] : -1;
+            }
+            if (progress.petBond == null || progress.petBond.Length != PetKinds.Length)
+                Array.Resize(ref progress.petBond, PetKinds.Length);
+            // Pets adopted before 애정도 existed start where a new one does.
+            for (int i = 0; i < PetKinds.Length; i++)
+                if ((progress.pets & (1 << i)) != 0) progress.petBond[i] = Mathf.Clamp(progress.petBond[i], PetBondStart, 100);
             progress.dayClock = Mathf.Repeat(progress.dayClock, 1);
             progress.dayNumber = Mathf.Max(1, progress.dayNumber);
             if (progress.activePet >= PetKinds.Length || (progress.activePet >= 0 && (progress.pets & (1 << progress.activePet)) == 0))
@@ -250,6 +279,10 @@ namespace BreadPrototype
         private void Save()
         {
             if (hero == null) return;
+#if UNITY_EDITOR
+            // A test playthrough never touches the player's save, not even when play mode stops afterwards.
+            if (autoplaySaveLocked) return;
+#endif
             progress.room = (int)room;
             progress.position = OnMission ? Entrance : hero.position;
             SaveDayCycle();
@@ -347,7 +380,15 @@ namespace BreadPrototype
         // at the same spot, and starts over when E is let go or the thief walks away. The guards keep watching meanwhile.
         private void UpdateHeldInteraction(Keyboard keys)
         {
-            Spot nearest = hiding == 0 ? Nearest() : null;
+            // Hidden in a basket or seated as a guest, E always comes back out: the thief has been moved into the
+            // basket (or onto the chair), which can be out of reach of the spot they hid from.
+            if (hiding != 0)
+            {
+                heldSpot = null;
+                if (keys?.eKey.wasPressedThisFrame == true) ToggleHide();
+                return;
+            }
+            Spot nearest = Nearest();
             if (nearest == null || nearest.HoldSeconds <= 0)
             {
                 heldSpot = null;
@@ -418,7 +459,7 @@ namespace BreadPrototype
             if (hero == null) return;
             SetCameraCursor(mode is ScreenMode.Explore or ScreenMode.Photo && !cameraReleased && Application.isFocused && Mouse.current != null);
             bool outside = room == Room.Village;
-            bool behindPlayer = mode is not (ScreenMode.Baking or ScreenMode.Ending);
+            bool behindPlayer = mode is not (ScreenMode.Baking or ScreenMode.Ending or ScreenMode.Puzzle);
             Vector3 focus = hero.position + Vector3.up * (behindPlayer ? .9f : .65f);
             float pitch = behindPlayer ? 14 + (cameraPitch - 22) * .75f : cameraPitch;
             float distance = behindPlayer ? 4.5f : outside ? 13 : 10;
@@ -429,11 +470,16 @@ namespace BreadPrototype
                 focus = photoFocus;
                 offset = Quaternion.Euler(photoPitch, photoYaw, 0) * (Vector3.back * photoDistance);
             }
-            if (mode == ScreenMode.Baking)
+            // Baking and the fold lesson show the shop itself behind the notebook, filling the screen like the ending.
+            if (mode is ScreenMode.Baking or ScreenMode.Puzzle)
             {
-                focus = BakeStation.position + new Vector3(0, 1, 0);
-                offset = new Vector3(0, 6, -8);
-                size = 4.1f;
+                // Baking centres on the work bench; the fold lesson on the middle of the shop.
+                focus = (mode == ScreenMode.Baking && BakeStation != null ? BakeStation.position
+                    : !outside && area != null ? area.position + new Vector3((roomMin.x + roomMax.x) * .5f, 0, (roomMin.y + roomMax.y) * .5f)
+                    : hero.position) + Vector3.up;
+                offset = new Vector3(0, 4, -8);
+                size = 2.6f;
+                if (!outside) FitRoomView(ref focus, ref size);
             }
             if (mode == ScreenMode.Ending)
             {
@@ -441,6 +487,7 @@ namespace BreadPrototype
                 focus = exterior ? FrontDoor(0) + Vector3.up * 1.7f : bench.position + Vector3.up;
                 offset = exterior ? FrontDoorOutward(0) * 8 + Vector3.up * 4 : new Vector3(0, 4, -8);
                 size = exterior ? 4.7f : 2.6f;
+                if (!exterior) FitRoomView(ref focus, ref size);
                 if (exterior && !leavingEnding)
                 {
                     leavingEnding = true;
@@ -468,6 +515,22 @@ namespace BreadPrototype
             view.orthographicSize = Mathf.Lerp(view.orthographicSize, size, blend);
             UpdateCameraWalls(view.transform.position, !behindPlayer);
             HideHeroAroundCamera(view.transform.position, behindPlayer ? visibleOffset.magnitude : float.MaxValue);
+        }
+
+        // Inside a shop, the fixed (orthographic) view fills the whole screen with the shop: no wider than the room
+        // between its side walls, and slid sideways (and front to back) to stay within them. The room is measured
+        // from its walls in the scene, so resizing a shop keeps this working.
+        private void FitRoomView(ref Vector3 focus, ref float size)
+        {
+            if (area == null || room == Room.Village) return;
+            float left = area.position.x + roomMin.x, right = area.position.x + roomMax.x;
+            float near = area.position.z + roomMin.y, far = area.position.z + roomMax.y;
+            size = Mathf.Min(size, (right - left) * .5f / Mathf.Max(view.aspect, .1f) * .97f);
+            float halfWidth = size * view.aspect;
+            focus.x = Mathf.Clamp(focus.x, left + halfWidth, Mathf.Max(left + halfWidth, right - halfWidth));
+            // The view looks down at ~27°: its lower edge lands about size / sin(27°) in front of the focus.
+            float reach = size / Mathf.Sin(27 * Mathf.Deg2Rad) * .55f;
+            focus.z = Mathf.Clamp(focus.z, near + reach, Mathf.Max(near + reach, far - reach * .5f));
         }
 
         // The camera may come right up to the player (who is then hidden, see HideHeroAroundCamera) rather than
@@ -559,7 +622,8 @@ namespace BreadPrototype
             mode = ScreenMode.Dialogue;
             // Each line types out from the start; a talk shows its NPC right after this (see Interact).
             dialogueStart = Now;
-            SetSpeaker(null, null);
+            // A named line shows that NPC's portrait, not the player's.
+            SetSpeaker(null, lineSpeaker != null ? SpeciesNamed(lineSpeaker) : null);
         }
 
         private void Notify(string text)
@@ -689,6 +753,19 @@ namespace BreadPrototype
             return -1 - (ingredientMask + techniqueMask) % FailedBreads.Length;
         }
 
+        private void GainSample(int recipe)
+        {
+            progress.samples++;
+            progress.sampleBreads.Add(recipe);
+        }
+
+        // Gives away the oldest 시식용 빵.
+        private void UseSample()
+        {
+            progress.samples--;
+            if (progress.sampleBreads.Count > 0) progress.sampleBreads.RemoveAt(0);
+        }
+
         private void Reveal(int baked)
         {
             result = baked;
@@ -697,18 +774,22 @@ namespace BreadPrototype
                 if (baked == bakeRecipe)
                 {
                     progress.practiceSuccesses[bakeRecipe]++;
-                    progress.samples++;
+                    GainSample(bakeRecipe);
                     Save();
                 }
                 MakeResultModel(baked);
                 SetStep(Step.Result);
                 return;
             }
-            if (baked < 0) progress.failures |= 1 << (-1 - baked);
+            if (baked < 0)
+            {
+                progress.failures |= 1 << (-1 - baked);
+                progress.failedFrom[-1 - baked] = bakeRecipe;
+            }
             else
             {
                 progress.pending = baked;
-                if (baked == bakeRecipe) progress.samples++;
+                if (baked == bakeRecipe) GainSample(baked);
                 if (OnMission && baked == bakeRecipe) progress.fieldBake = true;
             }
             Save();

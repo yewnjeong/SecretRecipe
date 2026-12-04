@@ -14,6 +14,9 @@ namespace BreadPrototype
         [SerializeField] private float openRadius = 1.6f;
         [SerializeField] private float speed = 4f;
         [SerializeField] private bool autoOpen;
+        // Set for a door whose own renderers don't tell inside from outside (a shop's inside door):
+        // the leaves swing toward this world direction instead of away from the store's center.
+        [SerializeField] private Vector3 swingToward;
 
         private readonly List<Transform> leaves = new List<Transform>();
         private readonly List<Quaternion> closedRotations = new List<Quaternion>();
@@ -45,7 +48,9 @@ namespace BreadPrototype
             center /= GetComponentsInChildren<Renderer>().Length + 1;
             Vector3 leafCenter = leaf.TransformPoint(mesh.bounds.center);
             Vector3 hinge = leaf.position;
-            Vector3 outward = Vector3.ProjectOnPlane(hinge - center, Vector3.up).normalized;
+            Vector3 outward = swingToward != Vector3.zero
+                ? Vector3.ProjectOnPlane(swingToward, Vector3.up).normalized
+                : Vector3.ProjectOnPlane(hinge - center, Vector3.up).normalized;
             Vector3 arm = leafCenter - hinge;
             Vector3 swung = Quaternion.AngleAxis(90f, Vector3.up) * arm;
             return Vector3.Dot(swung, outward) >= 0f ? 1f : -1f;
@@ -69,6 +74,16 @@ namespace BreadPrototype
             if (nearest < 0) return;
             openAmounts[nearest] = targets[nearest] = 1f;
             Apply(nearest);
+        }
+
+        // Shuts every leaf at once, e.g. before the room it belongs to is put away.
+        public void SnapClosed()
+        {
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                openAmounts[i] = targets[i] = 0f;
+                Apply(i);
+            }
         }
 
         private int Nearest(Vector3 point)
@@ -112,7 +127,11 @@ namespace BreadPrototype
         private void Apply(int i)
         {
             float eased = Mathf.SmoothStep(0f, 1f, openAmounts[i]);
-            leaves[i].localRotation = closedRotations[i] * Quaternion.AngleAxis(outwardSigns[i] * openAngle * eased, Vector3.up);
+            // Swing around the world's vertical through the hinge, whatever way the leaf's own axes lie
+            // (the shops' inside doors were exported lying down, so their local up is horizontal).
+            Transform parent = leaves[i].parent;
+            Vector3 up = parent != null ? parent.InverseTransformDirection(Vector3.up) : Vector3.up;
+            leaves[i].localRotation = Quaternion.AngleAxis(outwardSigns[i] * openAngle * eased, up) * closedRotations[i];
         }
     }
 }

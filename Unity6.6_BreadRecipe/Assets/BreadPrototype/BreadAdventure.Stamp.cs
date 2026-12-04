@@ -40,7 +40,7 @@ namespace BreadPrototype
             if (stampTitle == null) SetupStampStyles();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
             Art("stamp_note_panel", new Rect(293, 70, 677, 572));
-            GUI.Label(new Rect(573, 180, 134, 40), "산책 도장", stampTitle);
+            FitText(new Rect(573, 180, 134, 40), "산책 도장", stampTitle);
             DrawStampSlots();
             FitLabel(new Rect(389, 397, 499, 28), string.IsNullOrEmpty(feedback) ? "순서대로 방향키(WASD)를 눌러요." : feedback, stampHint, 14);
 

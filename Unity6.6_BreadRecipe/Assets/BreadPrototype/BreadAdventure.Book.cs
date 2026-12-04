@@ -267,12 +267,26 @@ namespace BreadPrototype
                     continue;
                 }
                 if (ArtOf(i, out Rect a) is UiLayout.Layer art)
-                    WithOpacity(art, () => GUI.DrawTexture(Local(a), BookArt(found ? art.asset : "book_silhouette_failed"), ScaleMode.ScaleToFit));
+                {
+                    // A found failure shows the burnt picture of the bread it came from (the one on the result page).
+                    int from = found ? progress.failedFrom[i] : -1;
+                    Texture picture = from >= 0 ? BurntArt(from) : null;
+                    picture ??= BookArt(found ? art.asset : "book_silhouette_failed");
+                    WithOpacity(art, () => GUI.DrawTexture(Local(a), picture, ScaleMode.ScaleToFit));
+                }
                 if (NameOf(i, out Rect n) is UiLayout.Layer name)
-                    LayerLabel(Local(n), found ? FailedBreads[i] : "???", bookText, name, 1);
+                    LayerLabel(Local(n), found ? FailedName(i, progress.failedFrom[i]) : "???", bookText, name, 1);
             }
             GUI.EndGroup();
             BookScrollBar(s, "failed_track", "failed_handle", view.height, content, failedScroll);
+        }
+
+        private Texture2D BurntArt(int recipe)
+        {
+            string name = "result_" + recipe + "_burnt";
+            if (!bakeArt.TryGetValue(name, out Texture2D texture))
+                bakeArt[name] = texture = Resources.Load<Texture2D>("BakeUI/" + name);
+            return texture;
         }
 
         // Slot i of the failed list: its own layer, or the previous slot moved on by the last step.
@@ -315,7 +329,12 @@ namespace BreadPrototype
         private void DrawBagItems(string s)
         {
             var items = new List<(string art, string name)>();
-            if (progress.samples > 0) items.Add(("book_item_sample", $"시식용 빵 {progress.samples}"));
+            // One card per 시식용 빵, showing the bread it is.
+            for (int k = 0; k < progress.samples; k++)
+            {
+                int bread = k < progress.sampleBreads.Count ? progress.sampleBreads[k] : -1;
+                items.Add((bread >= 0 && bread < BookBreadArt.Length ? BookBreadArt[bread] : "book_item_sample", "시식용 빵"));
+            }
             if (progress.treats > 0) items.Add(("shop_pet_treat", $"펫 간식 {progress.treats}"));
             if (HasBaitDish) items.Add(("shop_bait_plate", "빵 미끼 접시"));
             if (L(s, "items_area") is not UiLayout.Layer area) return;
@@ -371,13 +390,14 @@ namespace BreadPrototype
             }
             float fullness = progress.petFullness[k];
             BookLabel(s, "pet_name_" + k, progress.petNames[k] + (fullness < HungryLevel ? " (배고파요)" : ""));
-            float affinity = Mathf.Clamp01(progress.petAffinity[k] / (float)BaitsToBefriend);
+            float affinity = Mathf.Clamp01(progress.petBond[k] / 100f);
             BookLabel(s, "pet_affinity_" + k, $"애정도 {Mathf.RoundToInt(affinity * 100)}%");
             BookImage(s, "pet_bar_" + k);
             if (L(s, "pet_bar_" + k) is UiLayout.Layer bar && affinity > 0)
                 BookImage(s, "pet_fill_" + k, at: new Rect(bar.x, bar.y, bar.w * affinity, bar.h));
             bool walking = progress.activePet == k;
-            bool canFeed = progress.treats > 0 && fullness < 100;
+            // A treat always counts toward 애정도, even on a full tummy (until 애정도 is full and so is the tummy).
+            bool canFeed = progress.treats > 0 && (fullness < 100 || progress.petBond[k] < 100);
             if (PetButton(s, k, 0, "간식 주기", canFeed)) FeedPet(k);
             if (PetButton(s, k, 1, "펫 두기", walking)) SetActivePet(-1);
             if (PetButton(s, k, 2, walking ? "산책 중" : "산책 하기", !walking)) SetActivePet(k);

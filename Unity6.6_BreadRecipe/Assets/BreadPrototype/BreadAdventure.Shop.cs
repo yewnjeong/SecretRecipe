@@ -46,7 +46,8 @@ namespace BreadPrototype
 
         private string ShopItemName(int item) => item == ShopTreat ? "펫 간식" : "빵 미끼 접시";
         private string ShopItemArt(int item) => item == ShopTreat ? "shop_pet_treat" : "shop_bait_plate";
-        private bool ShopLocked(int item) => item == ShopTreat && (progress.errand != ErrandsDone || progress.pets == 0);
+        // 펫 간식 opens as soon as a plant friend has come home.
+        private bool ShopLocked(int item) => item == ShopTreat && progress.pets == 0;
         private bool ShopOwned(int item) => item != ShopTreat && item != ShopBait && (progress.purchases & (1 << item)) != 0;
 
         private void DrawVillageShop()
@@ -54,11 +55,11 @@ namespace BreadPrototype
             if (shopTitle == null) SetupShopStyles();
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
             Art("shop_panel", new Rect(192, 70, 897, 593));
-            GUI.Label(new Rect(498, 103, 287, 46), "덜컹상회", shopTitle);
+            FitText(new Rect(498, 103, 287, 46), "덜컹상회", shopTitle);
             Art("hud_coin", new Rect(879, 120, 27, 27));
-            GUI.Label(new Rect(884, 112, 77, 46), Coins.ToString(), shopStat);
+            FitText(new Rect(884, 112, 77, 46), Coins.ToString(), shopStat);
             Art("hud_heart", new Rect(953, 120, 27, 27));
-            GUI.Label(new Rect(958, 112, 77, 46), progress.goodwill.ToString(), shopStat);
+            FitText(new Rect(958, 112, 77, 46), progress.goodwill.ToString(), shopStat);
 
             SlantedLabel(new Rect(275, 270, 220, 70), "Coming soon!", -45, shopSoon);
             SlantedLabel(new Rect(535, 415, 220, 70), "Coming soon!", -45, shopSoon);
@@ -69,7 +70,7 @@ namespace BreadPrototype
 
             Rect close = new(855, 549, 171, 48);
             bool closeHovered = close.Contains(pointer);
-            GUI.Label(new Rect(864, 556, 153, 34), "닫기", closeHovered ? shopBuyHover : shopBuy);
+            FitText(new Rect(864, 556, 153, 34), "닫기", closeHovered ? shopBuyHover : shopBuy);
             if (Clicked(close, closeHovered)) CloseOverlay();
         }
 
@@ -83,7 +84,7 @@ namespace BreadPrototype
             GUIStyle style = hovered || chosen ? shopCaptionHover : shopCaption;
             int previous = style.fontSize;
             style.fontSize = size;
-            GUI.Label(caption, ShopItemName(item), style);
+            FitText(caption, ShopItemName(item), style);
             style.fontSize = previous;
             if (Clicked(card, hovered)) shopSelected = item;
         }
@@ -93,7 +94,7 @@ namespace BreadPrototype
         {
             if (shopSelected is not (ShopTreat or ShopBait))
             {
-                GUI.Label(new Rect(808, 300, 200, 90), "왼쪽에서\n물건을 골라 보세요.", shopNote);
+                FitText(new Rect(808, 300, 200, 90), "왼쪽에서\n물건을 골라 보세요.", shopNote);
                 return;
             }
             int item = shopSelected, price = ShopPrices[item];
@@ -123,7 +124,7 @@ namespace BreadPrototype
             Matrix4x4 previous = GUI.matrix;
             Vector3 pivot = rect.center;
             GUI.matrix = previous * Matrix4x4.TRS(pivot, Quaternion.Euler(0, 0, degrees), Vector3.one) * Matrix4x4.TRS(-pivot, Quaternion.identity, Vector3.one);
-            GUI.Label(rect, text, style);
+            FitText(rect, text, style);
             GUI.matrix = previous;
         }
     }

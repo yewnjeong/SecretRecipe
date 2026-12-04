@@ -25,6 +25,7 @@ namespace BreadPrototype
             public Transform[] patrolRoute;
             public List<Anchor> anchors = new();
             public List<Renderer> blockers = new();
+            [NonSerialized] public bool copiesFound; // the scene doesn't change during play, so copied points are looked up once
         }
 
         [SerializeField] private Layout[] layouts;
@@ -73,6 +74,20 @@ namespace BreadPrototype
                 Bounds bounds = blocker.bounds;
                 obstacles.Add(Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z));
             }
+            // An interaction point copied in the scene (Ctrl+D) works like the one it was copied from,
+            // e.g. more guest chairs in 비밀정원. Notes stay one per anchor (each has its own paper).
+            // Looked up once: the village has ~13,000 transforms and this scan cost ~13ms every time the player came outside.
+            if (!layout.copiesFound)
+            {
+                layout.copiesFound = true;
+                foreach (Transform point in layout.root.GetComponentsInChildren<Transform>(true))
+                {
+                    if (!point.name.StartsWith("상호작용 · ", StringComparison.Ordinal) || layout.anchors.Exists(a => a.point == point)) continue;
+                    Anchor copied = layout.anchors.Find(a => a.point != null && a.point.name == point.name && a.interaction != Interaction.Clue);
+                    if (copied != null)
+                        layout.anchors.Add(new Anchor { point = point, interaction = copied.interaction, argument = copied.argument, label = copied.label });
+                }
+            }
             foreach (Anchor anchor in layout.anchors)
             {
                 int clue = anchor.interaction == Interaction.Clue ? 1 << anchor.argument : 0;
@@ -88,6 +103,8 @@ namespace BreadPrototype
                 string label = anchor.interaction == Interaction.FrontDoor && anchor.argument == 0
                     ? (Finished ? HomeName + " · OPEN" : HomeName) : anchor.label;
                 if (anchor.interaction == Interaction.Book) label = "연습테이블";
+                // Scene hide points still carry the old "찬장에 숨기" label; the Garden's are guest chairs.
+                if (anchor.interaction == Interaction.Hide) label = HideLabel;
                 // The furniture an anchor sits under is the station it belongs to.
                 if (anchor.interaction == Interaction.Workbench && bench == null) bench = anchor.point.parent;
                 if (anchor.interaction == Interaction.Book) practiceBench = anchor.point.parent;
@@ -125,7 +142,7 @@ namespace BreadPrototype
                 case Interaction.FrontDoor: EnterThroughDoor(anchor.argument); break;
                 case Interaction.BackDoor: Visit(anchor.argument, true); break;
                 case Interaction.Resident: TalkResident(); break;
-                case Interaction.Exit: Exit(false); break;
+                case Interaction.Exit: ExitThroughDoor(); break;
                 case Interaction.Workbench: if (bench != null) UseBench(); break;
                 case Interaction.Book: UsePracticeBench(); break;
                 case Interaction.Baker: TalkBaker(); break;
@@ -207,7 +224,7 @@ namespace BreadPrototype
             {
                 Layout layout = layouts[i];
                 if (layout?.root == null) continue;
-                float speed = i == (int)Room.Baguette ? 1.85f : 2.35f;
+                float speed = i == (int)Room.Baguette ? 2.5f : 3f;
                 if (layout.patroller != null && RoutePoints(layout.patrolRoute) is Vector3[] route)
                     walkers.Add((layout.patroller, route, speed));
                 foreach (RoomSpot spot in layout.root.GetComponentsInChildren<RoomSpot>(true))
