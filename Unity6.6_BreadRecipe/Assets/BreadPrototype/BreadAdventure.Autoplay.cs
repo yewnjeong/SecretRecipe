@@ -36,6 +36,91 @@ namespace BreadPrototype
             ResetBake();
         }
 
+        // MCP check of the 판매대: unlocks it with three breads on display in daylight, opens for business
+        // in front of the home and logs each sale. Saving stays off.
+        [ContextMenu("자동 테스트 · 판매대 영업")]
+        private void AutoStallTest()
+        {
+            if (!Application.isPlaying) return;
+            autoplaySaveLocked = true;
+            progress.prologue = true;
+            progress.quest = Mathf.Max(progress.quest, 3);
+            progress.learned |= 0b111;
+            progress.stallDay = 0;
+            progress.displayBreads.Clear();
+            for (int i = 0; i < 3; i++) GainSample(i);
+            if (dayCycle != null) dayCycle.Clock = .1f;
+            mode = ScreenMode.Explore;
+            Enter(Room.Village, FrontDoor(0) + FrontDoorOutward(0) * 1.2f, false);
+            for (int i = 0; i < 3; i++) PutOnDisplay(i);
+            OpenStall();
+            StartCoroutine(LogStall());
+        }
+
+        // F7 in the editor (or this menu): try the 판매대 by hand. Unlocked, every recipe known so customers crave
+        // anything, a bag of mixed breads, morning light, standing at the counter. Nothing opens by itself and saving stays off.
+        [ContextMenu("테스트 · 판매대 직접 해보기 (F7)")]
+        private void TryStall()
+        {
+            if (!Application.isPlaying) return;
+            autoplaySaveLocked = true;
+            if (string.IsNullOrEmpty(progress.playerName)) progress.playerName = "빵도둑";
+            if (string.IsNullOrEmpty(progress.shopName)) progress.shopName = "테스트빵집";
+            progress.prologue = true;
+            progress.quest = Mathf.Max(progress.quest, StallUnlockQuest);
+            progress.learned |= (1 << Recipes.Length) - 1;
+            progress.stallDay = 0;
+            foreach (int bread in new[] { 0, 0, 1, 1, 2, 3, 3, 4, 5, 6, 7 }) GainSample(bread);
+            if (dayCycle != null) dayCycle.Clock = .05f;
+            mode = ScreenMode.Explore;
+            Enter(Room.Village, FrontDoor(0) + FrontDoorOutward(0) * 1.2f, false);
+            Notify("판매대 테스트: 카운터에서 E를 눌러 빵을 진열하고 영업을 시작해 보세요. (저장 안 됨)");
+        }
+
+        // MCP look at 덜컹상회 with the bait dish chosen, some coins and 호감도 to spend. Saving stays off.
+        private void AutoShopPreview()
+        {
+            if (!Application.isPlaying) return;
+            autoplaySaveLocked = true;
+            progress.salesCoins += 4;
+            progress.goodwill += 20;
+            shopSelected = ShopBait;
+            mode = ScreenMode.Shop;
+        }
+
+        // MCP look at the 판매대 screen: a few breads in the bag, one on display, ready to open. Saving stays off.
+        private void AutoStallPanel()
+        {
+            if (!Application.isPlaying) return;
+            autoplaySaveLocked = true;
+            progress.prologue = true;
+            progress.quest = Mathf.Max(progress.quest, 4);
+            progress.learned |= 0b1111;
+            progress.stallDay = 0;
+            progress.displayBreads.Clear();
+            foreach (int bread in new[] { 0, 0, 1, 2, 3, 3, 3 }) GainSample(bread);
+            if (dayCycle != null) dayCycle.Clock = .1f;
+            mode = ScreenMode.Explore;
+            Enter(Room.Village, FrontDoor(0) + FrontDoorOutward(0) * 1.2f, false);
+            PutOnDisplay(3);
+            UseStall();
+        }
+
+        private IEnumerator LogStall()
+        {
+            int sold = -1;
+            while (stallOpen || customer != null)
+            {
+                if (progress.breadsSold != sold)
+                {
+                    sold = progress.breadsSold;
+                    Debug.Log($"[STALL] sold {sold} coins {progress.salesCoins} goodwill {progress.goodwill} display {progress.displayBreads.Count} customer {(customer != null ? customer.name + " " + customerStep : "-")} notice {notice}");
+                }
+                yield return new WaitForSeconds(.5f);
+            }
+            Debug.Log($"[STALL] closed · sold {progress.breadsSold} coins {progress.salesCoins} notice {notice}");
+        }
+
         internal bool AutoplayRunning => autoplay;
         internal string AutoplayReport => string.Join("\n", autoplayLog);
 

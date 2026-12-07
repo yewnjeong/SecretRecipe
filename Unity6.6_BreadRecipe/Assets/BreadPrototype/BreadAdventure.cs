@@ -7,7 +7,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure : MonoBehaviour
     {
         private enum Room { Village, Home, Bread, Baguette, Cafe, Dessert }
-        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp, Photo, Album, Title }
+        private enum ScreenMode { Explore, Dialogue, Book, Puzzle, Baking, Ending, NoticeBoard, Shop, Practice, Pause, Restart, Daily, Bag, Storage, Naming, PetNaming, Stamp, Photo, Album, Title, Stall }
         private enum Step { Ingredients, Knead, Shape, Technique, Oven, Result }
 
         private sealed class Recipe
@@ -103,6 +103,11 @@ namespace BreadPrototype
             // 하루 흐름: 0..1 through the current day (see DayCycle) and which day it is.
             public float dayClock;
             public int dayNumber = 1;
+            // 판매대: breads on the counter (recipe index), coins earned selling, and the day it last opened.
+            public System.Collections.Generic.List<int> displayBreads = new();
+            public int salesCoins, breadsSold, stallDay;
+            // 호감도 spent at 덜컹상회; progress.goodwill counts everything ever earned.
+            public int goodwillSpent;
         }
 
         private Progress progress = new();
@@ -244,6 +249,7 @@ namespace BreadPrototype
             }
             // Older saves only counted samples; those breads show the generic picture.
             progress.sampleBreads ??= new();
+            progress.displayBreads ??= new();
             while (progress.sampleBreads.Count > progress.samples) progress.sampleBreads.RemoveAt(progress.sampleBreads.Count - 1);
             while (progress.sampleBreads.Count < progress.samples) progress.sampleBreads.Add(-1);
             progress.quest = Mathf.Clamp(progress.quest, 0, Recipes.Length);
@@ -302,6 +308,9 @@ namespace BreadPrototype
             UpdateHeroPose();
             Keyboard keys = Keyboard.current;
             CaptureUIInput();
+#if UNITY_EDITOR
+            if (keys?.f7Key.wasPressedThisFrame == true) TryStall();
+#endif
             HideWorldUnderTitle();
             if (mode == ScreenMode.Title)
             {
@@ -368,6 +377,7 @@ namespace BreadPrototype
                 UpdateHeldInteraction(keys);
                 if (mode == ScreenMode.Explore && hiding == 0 && keys?.f2Key.wasPressedThisFrame == true) EnterPhotoMode();
                 if (mode == ScreenMode.Explore && room == Room.Village) UpdateVillageWalkers(Time.deltaTime);
+                if (mode == ScreenMode.Explore && room == Room.Village) UpdateStall(Time.deltaTime);
                 if (mode == ScreenMode.Explore && OnMission) UpdateGuard(Time.deltaTime);
                 if (mode == ScreenMode.Explore && progress.publicVisit) UpdateGuestOwner(Time.deltaTime);
                 if (mode == ScreenMode.Explore && !OnMission) UpdateStroll(Time.deltaTime);
@@ -601,6 +611,7 @@ namespace BreadPrototype
             progress = new Progress();
             InitDayCycle();
             practicing = false;
+            stallOpen = false;
             Array.Clear(shopVisits,0,shopVisits.Length);
             cameraYaw = 0;
             cameraPitch = 18;

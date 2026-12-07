@@ -259,7 +259,7 @@ namespace BreadPrototype
             public Room Room;
             public bool Accepted, Stolen, Disposed;
             public int Quest, Kneads, Shapes, Checkpoint, OvenHits, Misses, Ingredients, Drag, PendingTechniques,
-                CoinsSpent, DailyCoins, DailyScore, Stamp, Pets, Affinity, Finds, Chairs, Errand, Clues, AlarmClues, Hiding;
+                CoinsSpent, GoodwillSpent, DailyCoins, SalesCoins, DailyScore, Stamp, Pets, Affinity, Finds, Chairs, Errand, Clues, AlarmClues, Hiding;
             public float Fullness;
             public DayCycle.Phase Phase;
             public readonly bool[] Chasing = new bool[2];
@@ -276,8 +276,8 @@ namespace BreadPrototype
                 Mode = mode, Step = step, Room = room, Accepted = progress.accepted, Stolen = progress.sampleStolen,
                 Disposed = progress.evidenceDisposed, Quest = progress.quest, Kneads = kneads, Shapes = shapes,
                 Checkpoint = shapeCheckpoint, OvenHits = ovenHits, Misses = stageMisses, Ingredients = ingredientMask,
-                Drag = dragIngredient, PendingTechniques = pendingTechniqueGames, CoinsSpent = progress.coinsSpent,
-                DailyCoins = progress.dailyCoins, DailyScore = progress.dailyScore, Stamp = stampProgress, Pets = progress.pets,
+                Drag = dragIngredient, PendingTechniques = pendingTechniqueGames, CoinsSpent = progress.coinsSpent, GoodwillSpent = progress.goodwillSpent,
+                DailyCoins = progress.dailyCoins, SalesCoins = progress.salesCoins, DailyScore = progress.dailyScore, Stamp = stampProgress, Pets = progress.pets,
                 Finds = progress.finds, Chairs = progress.chairsFixed, Errand = progress.errand, Clues = progress.clues,
                 AlarmClues = alarmClues, Hiding = hiding, Phase = dayCycle != null ? dayCycle.Current : DayCycle.Phase.Day,
             };
@@ -361,7 +361,8 @@ namespace BreadPrototype
             // --- story and village
             if (now.Accepted && !was.Accepted) Jingle("jingle_quest_accept");
             if (now.Quest > was.Quest && !Finished) Jingle("jingle_quest_complete");
-            if (now.CoinsSpent > was.CoinsSpent) Sfx("buy");
+            if (now.CoinsSpent > was.CoinsSpent || now.GoodwillSpent > was.GoodwillSpent) Sfx("buy");
+            if (now.SalesCoins > was.SalesCoins) Sfx("coin");
             if (now.DailyCoins > was.DailyCoins) { Jingle("jingle_daily_complete"); Sfx("coin"); }
             if (now.Mode == ScreenMode.Stamp && was.Mode == ScreenMode.Stamp)
             {

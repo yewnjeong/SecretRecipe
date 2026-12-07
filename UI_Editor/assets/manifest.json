@@ -1605,5 +1605,15 @@
     "w": 10,
     "h": 10,
     "textErased": false
+  },
+  "bake_btn_close": {
+    "label": "굽기 · 닫기 버튼 (X)",
+    "file": "assets/bake/btn_close.png",
+    "source": "BakeUI/btn_close.png",
+    "x": 0,
+    "y": 0,
+    "w": 38,
+    "h": 38,
+    "textErased": false
   }
 }

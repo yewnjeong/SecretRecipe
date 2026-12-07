@@ -85,6 +85,7 @@ namespace BreadPrototype
                 case ScreenMode.Ending: DrawEnding(); break;
                 case ScreenMode.NoticeBoard: DrawNoticeBoard(); break;
                 case ScreenMode.Shop: DrawVillageShop(); break;
+                case ScreenMode.Stall: DrawStall(); break;
                 case ScreenMode.Practice: DrawPractice(); break;
                 case ScreenMode.Pause: DrawPause(); break;
                 case ScreenMode.Restart: DrawRestart(); break;
@@ -277,6 +278,7 @@ namespace BreadPrototype
         private void DrawExplore(float scale, Vector2 padding)
         {
             DrawQuestCard(); // carries the day and its time-of-day icon
+            DrawCustomerBubble(scale, padding); // the 판매대 customer's "?" and lines over their head
             if (mode == ScreenMode.Explore && cameraReleased)
                 DrawHint(new Rect(851,652,405,42),"게임 화면을 클릭해 시점 조작 재개");
             // Sits above the [E] prompt (y 590) so the two never overlap.

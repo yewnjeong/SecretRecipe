@@ -80,7 +80,7 @@ namespace BreadPrototype
             for (int i = 0; i < 3; i++)
                 if ((now.DailyScore & ~was.DailyScore & (1 << i)) != 0) { UiFx("도장 잉크", new Vector2(490 + i * 150, 316)); UiFx("링", new Vector2(490 + i * 150, 316)); }
             if (now.DailyCoins > was.DailyCoins) UiFx("동전", new Vector2(CanvasWidth / 2, CanvasHeight / 2));
-            if (now.CoinsSpent > was.CoinsSpent) WorldFx("반짝", chest);
+            if (now.CoinsSpent > was.CoinsSpent || now.GoodwillSpent > was.GoodwillSpent) WorldFx("반짝", chest);
 
             // --- village
             if (Gained(was.Finds, now.Finds)) WorldFx("반짝", chest);

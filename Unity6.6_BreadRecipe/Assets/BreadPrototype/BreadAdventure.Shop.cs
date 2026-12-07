@@ -8,6 +8,7 @@ namespace BreadPrototype
     public sealed partial class BreadAdventure
     {
         private const int ShopTreat = 2, ShopBait = 3;
+        private const string ShopScreen = "shop";
         private static readonly Color ShopCream = C("#FFF2DA"), ShopSoon = C("#2E6B2E");
 
         // The four card spaces painted on the shop panel (top-left, bottom-left, top-right, bottom-right).
@@ -56,10 +57,11 @@ namespace BreadPrototype
             Fill(new Rect(0, 0, CanvasWidth, CanvasHeight), MenuDim);
             Art("shop_panel", new Rect(192, 70, 897, 593));
             FitText(new Rect(498, 103, 287, 46), "덜컹상회", shopTitle);
-            Art("hud_coin", new Rect(879, 120, 27, 27));
-            FitText(new Rect(884, 112, 77, 46), Coins.ToString(), shopStat);
-            Art("hud_heart", new Rect(953, 120, 27, 27));
-            FitText(new Rect(958, 112, 77, 46), progress.goodwill.ToString(), shopStat);
+            // Coins and 호감도 in the dark slot, placed in the UI editor's "덜컹상회" screen (each icon with its number).
+            ScreenArt(ShopScreen, "imwxo2cqmn7r", "hud_coin", new Rect(862, 120, 27, 27));
+            ScreenLabel(ShopScreen, "t37", new Rect(893, 112, 50, 46), Coins.ToString(), shopStat);
+            ScreenArt(ShopScreen, "imwxo2ruxvqf", "hud_heart", new Rect(950, 120, 27, 27));
+            ScreenLabel(ShopScreen, "tmwxo3cw73e7", new Rect(981, 112, 50, 46), Goodwill.ToString(), shopStat);
 
             SlantedLabel(new Rect(275, 270, 220, 70), "Coming soon!", -45, shopSoon);
             SlantedLabel(new Rect(535, 415, 220, 70), "Coming soon!", -45, shopSoon);
@@ -97,25 +99,35 @@ namespace BreadPrototype
                 FitText(new Rect(808, 300, 200, 90), "왼쪽에서\n물건을 골라 보세요.", shopNote);
                 return;
             }
-            int item = shopSelected, price = ShopPrices[item];
-            bool owned = ShopOwned(item), locked = ShopLocked(item), affordable = Coins >= price;
+            int item = shopSelected, price = ShopPrices[item], heartPrice = GoodwillPrice(item);
+            bool owned = ShopOwned(item), locked = ShopLocked(item);
+            bool affordable = Coins >= price, heartAffordable = Goodwill >= heartPrice;
             FitLabel(new Rect(808, 256, 200, 36), ShopItemName(item), shopName, 18);
-            Art(ShopItemArt(item), item == ShopTreat ? new Rect(833, 314, 150, 73) : new Rect(845, 309, 126, 84));
+            Art(ShopItemArt(item), item == ShopTreat ? new Rect(840, 296, 136, 66) : new Rect(853, 292, 110, 73));
 
             string note = item == ShopTreat
                 ? locked ? "펫과 만난 뒤 해금" : $"가진 간식 {progress.treats}개"
                 : $"가진 접시 {progress.baitDishes}개 · 식물 친구 앞에서 E로 놓아요";
-            if (!owned && !locked && !affordable) note = $"코인이 {price - Coins}개 모자라요";
-            FitLabel(new Rect(812, 411, 192, 32), note, shopNote, 13);
+            if (!owned && !locked && !affordable && !heartAffordable) note = $"코인 {price - Coins}개나 호감도 {heartPrice - Goodwill}이 모자라요";
+            FitLabel(new Rect(812, 366, 192, 30), note, shopNote, 13);
 
-            bool enabled = !locked && affordable;
-            Rect plate = new(822, 448, 179, 52);
+            // Two ways to pay: 호감도 on a copy of the card's plate above, coins on the card's own plate.
+            if (ShopBuyButton(new Rect(821, 394, 180, 51), owned ? "구매 완료" : $"호감도 {heartPrice}로 구매", !locked && heartAffordable, true))
+                BuyVillageItem(item, true);
+            if (ShopBuyButton(new Rect(822, 448, 179, 52), owned ? "구매 완료" : $"{price}코인에 구매", !locked && affordable, false))
+                BuyVillageItem(item);
+        }
+
+        // A buy button; the 호감도 one draws the plate cut from the card (shop_buy_plate), the coin one is painted on it.
+        private bool ShopBuyButton(Rect plate, string caption, bool enabled, bool ownPlate)
+        {
             bool hovered = enabled && plate.Contains(pointer);
             Color previous = GUI.color;
             if (!enabled) GUI.color = new Color(1, 1, 1, .45f);
-            FitLabel(new Rect(828, 454, 167, 40), owned ? "구매 완료" : $"{price}코인에 구매", hovered ? shopBuyHover : shopBuy, 16);
+            if (ownPlate) Art("shop_buy_plate", plate);
+            FitLabel(new Rect(plate.x + 6, plate.y + 5, plate.width - 12, plate.height - 10), caption, hovered ? shopBuyHover : shopBuy, 14);
             GUI.color = previous;
-            if (enabled && Clicked(plate, hovered)) BuyVillageItem(item);
+            return enabled && Clicked(plate, hovered);
         }
 
         // Text turned around its own centre (negative degrees lean it up to the right), drawn in canvas space.

@@ -162,6 +162,7 @@ namespace BreadPrototype
 
         private void Enter(Room destination, Vector3 arrival, bool save = true, bool preserveArrival = false)
         {
+            LeaveStall();
             if (roomProps != null) Destroy(roomProps.gameObject);
             if (area != null)
             {
@@ -228,6 +229,7 @@ namespace BreadPrototype
                 SpawnHiddenEntrance();
                 SpawnCompanion();
                 PopulateVillage();
+                SetupStall();
             }
             else
             {
@@ -902,16 +904,23 @@ namespace BreadPrototype
             Physics.SyncTransforms();
         }
 
-        private int Coins => Mathf.Max(0, 6 + progress.quest*2 + Mathf.Max(0,progress.errand-1)*6 + progress.dailyCoins
-            + progress.goodwill/3 - progress.coinsSpent);
+        private int Coins => Mathf.Max(0, progress.quest*2 + Mathf.Max(0,progress.errand-1)*6 + progress.dailyCoins
+            + progress.salesCoins - progress.coinsSpent);
+        // 호감도 is a second currency at 덜컹상회: what's left to spend.
+        private int Goodwill => Mathf.Max(0, progress.goodwill - progress.goodwillSpent);
         private static readonly int[] ShopPrices = { 5, 7, 3, 6 };
+        // An item's price in 호감도: 2.5 per coin, rounded up (4 coins = 10 호감도).
+        private const float GoodwillPerCoin = 2.5f;
+        private static int GoodwillPrice(int item) => Mathf.CeilToInt(ShopPrices[item] * GoodwillPerCoin);
         private bool HasBaitDish => progress.baitDishes > 0;
 
-        private void BuyVillageItem(int item)
+        private void BuyVillageItem(int item, bool withGoodwill = false)
         {
             bool owned = (progress.purchases & (1 << item)) != 0;
-            if (Coins < ShopPrices[item] || (item != 2 && item != 3 && owned) || (item == 2 && progress.pets == 0)) return;
-            progress.coinsSpent += ShopPrices[item];
+            bool affordable = withGoodwill ? Goodwill >= GoodwillPrice(item) : Coins >= ShopPrices[item];
+            if (!affordable || (item != 2 && item != 3 && owned) || (item == 2 && progress.pets == 0)) return;
+            if (withGoodwill) progress.goodwillSpent += GoodwillPrice(item);
+            else progress.coinsSpent += ShopPrices[item];
             if (item == 2) progress.treats++;
             else if (item == 3) progress.baitDishes++;
             else progress.purchases |= 1 << item;
@@ -2175,6 +2184,8 @@ namespace BreadPrototype
             foreach (Spot spot in spots)
             {
                 if (spot.Clue != 0 && (progress.clues & spot.Clue) != 0) continue;
+                // A walker who stepped away to buy bread (see 판매대) isn't there to talk to.
+                if (spot.Body != null && !spot.Body.gameObject.activeInHierarchy) continue;
                 float squared = (spot.Position - hero.position).sqrMagnitude;
                 if (squared >= distance) continue;
                 distance = squared;
@@ -2254,7 +2265,8 @@ namespace BreadPrototype
             {
                 string bread = Current.Name;
                 Complete();
-                Show("완벽해! " + bread + " 만드는 법을 도감에 적어 두렴.");
+                Show("완벽해! " + bread + " 만드는 법을 도감에 적어 두렴." + (progress.quest == StallUnlockQuest
+                    ? $"\n\n참, {HomeName} 앞에 작은 판매대를 놓아 뒀어. 구운 빵을 진열해서 마을 사람들에게 팔아 봐!" : ""));
                 return;
             }
             if (RejectOtherBread(room == Room.Cafe ? "라떼" : "몽실")) return;
@@ -2971,6 +2983,12 @@ namespace BreadPrototype
             resultModel = new GameObject(baked < 0 ? FailedBreads[-1-baked] : Recipes[baked].Name).transform;
             resultModel.SetParent(area);
             resultModel.position = StationTop(BakeStation) + Vector3.up * .15f;
+            BuildBreadShape(baked, resultModel);
+        }
+
+        // The primitive bread for a recipe (or, below zero, a failed bake), centred on root.
+        private void BuildBreadShape(int baked, Transform resultModel)
+        {
             Color crust = baked < 0 ? new[] { C("#77686C"), C("#AD8467"), C("#AC75A8") }[-1-baked] : C("#D49751");
             Vector3 size = baked == 1 ? new(1.3f,.29f,.39f) : baked is 0 or 4 ? new(.81f,.54f,.65f) : new(.84f,.42f,.75f);
             Primitive(baked == 5 ? PrimitiveType.Cylinder : PrimitiveType.Sphere, "빵", Vector3.zero, size, crust, resultModel);

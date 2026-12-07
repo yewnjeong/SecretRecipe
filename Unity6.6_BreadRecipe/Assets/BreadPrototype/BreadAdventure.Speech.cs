@@ -72,7 +72,7 @@ namespace BreadPrototype
             Art("hud_coin", UiLayout.Rect(HudScreen, "imwxk71jf08k", new Rect(408, 76, 22, 22)));
             HudLabel("tmwxk71jfs06", new Rect(409, 67, 76, 42), Coins.ToString(), hudNumber);
             Art("hud_heart", UiLayout.Rect(HudScreen, "imwxk71jf8kx", new Rect(468, 76, 21, 21)));
-            HudLabel("tmwxk71jfeea", new Rect(468, 67, 76, 42), progress.goodwill.ToString(), hudNumber);
+            HudLabel("tmwxk71jfeea", new Rect(468, 67, 76, 42), Goodwill.ToString(), hudNumber);
         }
 
         private void HudLabel(string id, Rect? fallback, string text, GUIStyle style) => ScreenLabel(HudScreen, id, fallback, text, style);
