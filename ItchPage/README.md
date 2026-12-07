@@ -5,7 +5,8 @@
 | --- | --- |
 | `cover_630x500.png` (`cover_1260x1000.png` 고해상도) | **Cover image** — 목록·검색에 보이는 카드 |
 | `description_images/01_hero.gif` | **Description** 맨 위: 타이틀 오프닝처럼 움직이는 GIF (800×450, 약 1.4MB) |
-| `description_images/02~06_*.png` | 그 아래 순서대로 넣는 이미지 5장 (`01_hero.png`는 GIF가 안 움직일 때 쓰는 정지판) |
+| `description_images/03_gameplay.gif`, `05_friends.gif` | NPC가 손 흔드는 GIF (게임 대화창과 같은 8fps 손 흔들기, 각 0.7MB·1.5MB) |
+| `description_images/02~06_*.png` | 나머지 이미지. 같은 번호의 PNG는 GIF가 안 움직일 때 쓰는 정지판 |
 | `description_images/00_full_longimage.jpg` | 같은 디자인의 통짜 1장 (SNS·포트폴리오용) |
 | `description.html` | 이미지 아래에 붙일 텍스트 설명 (검색 노출용·영문 포함) |
 | `banner_960x300.png` | Theme의 **Banner** (로고만, 투명 배경) |
@@ -23,7 +24,7 @@
 - **Languages**: Korean · **Inputs**: Keyboard, Mouse
 
 ## Description 넣는 법
-1. 편집기의 이미지 버튼으로 `01_hero.gif` → `02_about` … `06_download`를 순서대로 올려요. itch 이미지는 장당 약 3MB까지라 GIF는 그 아래로 맞췄어요. 올렸는데 GIF가 안 움직이면 Giphy에 올린 뒤 링크로 넣거나 `01_hero.png`를 쓰세요. 이미지 사이에 빈 줄이 생기지 않게 붙여 넣어야 이어져 보여요.
+1. 편집기의 이미지 버튼으로 `01_hero.gif` → `02_about.png` → `03_gameplay.gif` → `04_recipes.png` → `05_friends.gif` → `06_download.png` 순서로 올려요. itch 이미지는 장당 약 3MB까지라 GIF는 그 아래로 맞췄어요. 올렸는데 GIF가 안 움직이면 Giphy에 올린 뒤 링크로 넣거나 `01_hero.png`를 쓰세요. 이미지 사이에 빈 줄이 생기지 않게 붙여 넣어야 이어져 보여요.
 2. 그 아래에 `description.html` 내용을 붙여 넣어요 (브라우저에서 열고 복사하면 서식이 유지돼요). 이미지 속 글자는 검색되지 않아서 텍스트도 함께 두는 게 좋아요.
 
 ## Edit theme 추천값
@@ -45,3 +46,10 @@
 uv run --no-project --with pillow --with numpy --with opencv-python-headless python -I design/make_hero_gif.py
 ```
 용량 때문에 하늘·풀 흔들림은 멈춰 두었어요(`make_hero_gif.py`의 `still` 부분).
+
+## NPC 손 흔들기 GIF 다시 만들기
+`design/page.html`을 고쳤다면 `03_gameplay`·`05_friends` GIF도 다시 만들어야 해요. Chrome이나 Edge 중 설치된 쪽을 써요.
+```
+node design/capture_npc_frames.mjs
+uv run --no-project --with pillow --with numpy python -I design/make_npc_gifs.py
+```

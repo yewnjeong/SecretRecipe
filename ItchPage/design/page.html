@@ -74,9 +74,9 @@ img { display: block; }
 .banner-title { position: absolute; left: 50%; transform: translateX(-50%); top: 6px;
   font-weight: 700; font-size: 44px; padding: 0 54px 4px; background: #f2d7a6; border-radius: 8px;
   box-shadow: 0 3px 0 #ddb97c; white-space: nowrap; }
-.banner-title::before, .banner-title::after { content: "★"; color: var(--butter); font-size: 30px; position: absolute; top: 10px;
-  text-shadow: 0 0 0 #c99a3a; -webkit-text-stroke: 1.5px #b9852c; }
-.banner-title::before { left: 8px; } .banner-title::after { right: 8px; }
+.banner-title::before, .banner-title::after { content: ""; position: absolute; top: 50%; width: 32px; height: 32px; margin-top: -17px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50.0,16.0 61.8,37.8 86.1,42.3 69.0,60.2 72.3,84.7 50.0,74.0 27.7,84.7 31.0,60.2 13.9,42.3 38.2,37.8' fill='%23FDB900' stroke='%23FDB900' stroke-width='12' stroke-linejoin='round'/></svg>") center / contain no-repeat; }
+.banner-title::before { left: 12px; } .banner-title::after { right: 12px; }
 .gcard { position: absolute; top: 96px; width: 160px; height: 380px; text-align: center; padding: 20px 10px 0; }
 .gcard .icon { height: 128px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 6px; }
 .gcard .icon img { max-height: 128px; max-width: 140px; filter: drop-shadow(0 4px 4px rgba(90,50,20,.18)); }
