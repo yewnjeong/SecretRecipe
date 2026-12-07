@@ -33,7 +33,10 @@ namespace BreadPrototype
         private int pathIndex;
         private bool acted;
         // The game's save as it was before any staged cut moved the thief around; put back when Play mode ends.
-        private string saveBackup;
+        // Never serialized: a script reload would turn null into "" (Unity can't keep null strings), and with
+        // Enter Play Mode Options skipping the scene reload, that "" reached OnDisable and deleted the save.
+        [NonSerialized] private string saveBackup;
+        [NonSerialized] private bool hasSaveBackup;
 
         private void Awake()
         {
@@ -51,12 +54,13 @@ namespace BreadPrototype
         private void OnDisable()
         {
             if (Active) SetActive(false);
-            if (saveBackup != null)
+            if (hasSaveBackup)
             {
-                if (saveBackup.Length > 0) PlayerPrefs.SetString(BreadAdventure.TrailerSaveKey, saveBackup);
+                if (!string.IsNullOrEmpty(saveBackup)) PlayerPrefs.SetString(BreadAdventure.TrailerSaveKey, saveBackup);
                 else PlayerPrefs.DeleteKey(BreadAdventure.TrailerSaveKey);
                 PlayerPrefs.Save();
                 saveBackup = null;
+                hasSaveBackup = false;
             }
             BreadAdventure.TrailerHud = BreadAdventure.TrailerHudMode.Shown;
         }
@@ -109,7 +113,11 @@ namespace BreadPrototype
             TrailerShot shot = shots[Index];
             if (shot.stage)
             {
-                saveBackup ??= PlayerPrefs.GetString(BreadAdventure.TrailerSaveKey, "");
+                if (!hasSaveBackup)
+                {
+                    saveBackup = PlayerPrefs.GetString(BreadAdventure.TrailerSaveKey, "");
+                    hasSaveBackup = true;
+                }
                 game.TrailerStage(shot.place, shot.mission, shot.HeroStart, shot.pet);
             }
             path = shot.stage ? shot.Path() : new Transform[0];
