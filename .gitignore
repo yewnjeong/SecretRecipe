@@ -117,3 +117,8 @@ InitTestScene*.unity*
 # UI layout editor: automatic save backups and temp files stay local
 UI_Editor/backups/
 UI_Editor/*.tmp
+
+# Local build outputs, upload zips and backups
+**/Build_*/
+Unity6.6_BreadRecipe/*.zip
+Backups/
