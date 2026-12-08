@@ -127,8 +127,10 @@ namespace BreadPrototype
                 clock += Time.deltaTime / (Total * 60f);
                 if (clock >= 1) { clock -= 1; dayNumber++; }
             }
-            // F6 jumps to the next time of day (testing).
+#if UNITY_EDITOR
+            // F6 jumps to the next time of day (testing; editor only, never in a build).
             if (Keyboard.current?.f6Key.wasPressedThisFrame == true) Skip();
+#endif
             Phase now = Current;
             if (now != lastPhase)
             {
